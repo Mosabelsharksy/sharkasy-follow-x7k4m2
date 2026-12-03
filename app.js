@@ -1,15 +1,28 @@
 (function () {
-  var LS = "st1", PAGE = 30;
+  var LS = "st2", PAGE = 30;
+  // state: s[id] = [1|0 sent, timestamp, sender]   n[id] = [note text, timestamp]
   function load() {
-    try { var s = JSON.parse(localStorage.getItem(LS)); if (s && s.sent && s.notes) return s; } catch (e) {}
-    return { sent: {}, notes: {} };
+    try { var o = JSON.parse(localStorage.getItem(LS)); if (o && o.s && o.n) return o; } catch (e) {}
+    return { s: {}, n: {} };
   }
   var S = load();
   function persist() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
+  function isSent(id) { var r = S.s[id]; return !!(r && r[0] === 1); }
+  function sentAt(id) { return isSent(id) ? S.s[id][1] : 0; }
+  function noteOf(id) { var r = S.n[id]; return r ? r[0] : ""; }
+  function getWho() {
+    var w = null;
+    try { w = localStorage.getItem("who"); } catch (e) {}
+    if (w === null) {
+      w = (window.prompt(t("who_ask")) || "").trim();
+      try { localStorage.setItem("who", w); } catch (e) {}
+    }
+    return w;
+  }
 
   // leads arrive encrypted (data.enc.js) and are filled in by unlock()
-  var CATS = ["cafe", "repair", "gifts", "showroom"], LEADS = [], CAT_LIST = [];
-  var cat = "all", flt = "todo", shown = PAGE;
+  var CATS = ["cafe", "repair", "gifts", "showroom"], LEADS = [], CAT_LIST = [], META = {};
+  var cat = "all", flt = "todo", shown = PAGE, lastStatus = "wait";
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
 
@@ -21,25 +34,27 @@
   }
   function stats(list) {
     var sod = startOfDay(), sow = startOfWeek();
-    var sent = list.filter(function (l) { return S.sent[l.id]; });
+    var sent = list.filter(function (l) { return isSent(l.id); });
     return {
       total: list.length, sent: sent.length, rem: list.length - sent.length,
-      today: sent.filter(function (l) { return S.sent[l.id] >= sod; }).length,
-      week: sent.filter(function (l) { return S.sent[l.id] >= sow; }).length
+      today: sent.filter(function (l) { return sentAt(l.id) >= sod; }).length,
+      week: sent.filter(function (l) { return sentAt(l.id) >= sow; }).length
     };
   }
 
+  function waNumber(p) {
+    var n = String(p).replace(/\D/g, "");
+    return n.charAt(0) === "0" ? "20" + n.slice(1) : n;
+  }
   function waLink(l) {
     if (!l.phone) return "";
-    var n = l.phone.replace(/\D/g, "");
-    if (n.charAt(0) === "0") n = "20" + n.slice(1);
-    return "https://wa.me/" + n + "?text=" + encodeURIComponent(t("wa_message_" + l.cat).replace("{name}", l.name));
+    return "https://wa.me/" + waNumber(l.phone) + "?text=" + encodeURIComponent(t("wa_message_" + l.cat).replace("{name}", l.name));
   }
 
   function renderChips() {
     $("chips").innerHTML = ["all"].concat(CAT_LIST).map(function (c) {
       var pool = c === "all" ? LEADS : LEADS.filter(function (l) { return l.cat === c; });
-      var rem = pool.filter(function (l) { return !S.sent[l.id]; }).length;
+      var rem = pool.filter(function (l) { return !isSent(l.id); }).length;
       return '<button class="chip' + (c === cat ? " on" : "") + '" data-cat="' + c + '">' + esc(t("cat_" + c)) + "<b>" + rem + "</b></button>";
     }).join("");
     $("seg").innerHTML = ["todo", "done", "all"].map(function (k) {
@@ -52,13 +67,13 @@
   function filtered() {
     return LEADS.filter(function (l) {
       if (cat !== "all" && l.cat !== cat) return false;
-      var done = !!S.sent[l.id];
+      var done = isSent(l.id);
       return flt === "all" || (flt === "done" ? done : !done);
     });
   }
 
   function cardHtml(l, i) {
-    var done = !!S.sent[l.id], note = S.notes[l.id] || "", wa = waLink(l);
+    var done = isSent(l.id), note = noteOf(l.id), wa = waLink(l);
     var meta = [t("cat_" + l.cat), l.city, t(l.type === "w" ? "type_w" : "type_p")];
     if (l.ksa) meta.push(t("tag_ksa"));
     var fbLabel = l.fb.indexOf("/search/") > -1 ? t("btn_facebook_search") : t("btn_facebook");
@@ -118,6 +133,7 @@
 
   function renderBar() { var s = stats(LEADS); $("bar").style.width = (s.total ? s.sent / s.total * 100 : 0) + "%"; }
 
+  function statsVisible() { return !$("v-stats").hidden; }
   function show(v) {
     $("v-list").hidden = v !== "list";
     $("v-stats").hidden = v !== "stats";
@@ -127,10 +143,71 @@
   }
 
   function renderAll() { renderChips(); renderList(); renderBar(); }
+  function refresh() { renderAll(); if (statsVisible()) renderStats(); }
+
+  // ---- report to WhatsApp ----
+  function reportText() {
+    var s = stats(LEADS), lr = 0, sod = startOfDay();
+    try { lr = +(localStorage.getItem("lr") || 0); } catch (e) {}
+    var L = [t("report_head") + " — " + new Date().toLocaleDateString("ar-EG")];
+    L.push(t("stat_sent") + ": " + s.sent + " | " + t("stat_today") + ": " + s.today + " | " + t("stat_week") + ": " + s.week + " | " + t("stat_remaining") + ": " + s.rem);
+    CAT_LIST.forEach(function (c) {
+      var cs = stats(LEADS.filter(function (l) { return l.cat === c; }));
+      L.push(t("cat_" + c) + ": " + cs.sent + "/" + cs.total);
+    });
+    var by = {};
+    LEADS.forEach(function (l) {
+      if (isSent(l.id) && sentAt(l.id) >= sod) { var w = S.s[l.id][2] || "؟"; by[w] = (by[w] || 0) + 1; }
+    });
+    var keys = Object.keys(by);
+    if (keys.length) L.push(t("stat_today") + ": " + keys.map(function (k) { return k + " " + by[k]; }).join("، "));
+    var fresh = LEADS.filter(function (l) { return isSent(l.id) && sentAt(l.id) > lr; })
+      .sort(function (a, b) { return sentAt(a.id) - sentAt(b.id); });
+    if (fresh.length) {
+      L.push(""); L.push(t("report_names"));
+      fresh.slice(0, 25).forEach(function (l) { L.push("- " + l.name.slice(0, 30)); });
+      if (fresh.length > 25) L.push("+" + (fresh.length - 25) + " " + t("report_more"));
+    }
+    return L.join("\n");
+  }
+
+  function sendReport() {
+    if (!META.report_phone) return;
+    var url = "https://wa.me/" + waNumber(META.report_phone) + "?text=" + encodeURIComponent(reportText());
+    try { localStorage.setItem("lr", String(Date.now())); } catch (e) {}
+    window.open(url, "_blank", "noopener");
+  }
+
+  // ---- sync status ----
+  function setStatus(st) {
+    lastStatus = st;
+    var key = { ok: "sync_ok", wait: "sync_wait", offline: "sync_offline", off: "sync_off", auth: "sync_auth" }[st];
+    $("sync-status").textContent = t(key);
+    $("syncdot").className = "dot" + (st === "ok" ? " ok" : (st === "offline" || st === "auth" ? " bad" : ""));
+    $("sync-token-row").hidden = !(st === "off" || st === "auth");
+  }
+
+  Sync.init({
+    get: function () { return S; },
+    set: function (m) {
+      S = m; persist();
+      var a = document.activeElement;
+      if (a && a.tagName === "TEXTAREA") return; // don't steal focus while typing a note
+      refresh();
+    },
+    onStatus: setStatus
+  });
 
   document.addEventListener("click", function (e) {
     var el = e.target.closest("button");
     if (!el) return;
+    if (el.id === "report") return sendReport();
+    if (el.id === "sync-save") {
+      var v = $("sync-token").value.trim();
+      if (!v) return;
+      Sync.setToken(v); $("sync-token").value = ""; setStatus("wait"); Sync.run();
+      return;
+    }
     if (el.dataset.view) return show(el.dataset.view);
     if (el.dataset.cat) { cat = el.dataset.cat; shown = PAGE; return renderAll(); }
     if (el.dataset.flt) { flt = el.dataset.flt; shown = PAGE; return renderAll(); }
@@ -143,8 +220,9 @@
       ta.hidden = !ta.hidden;
       if (!ta.hidden) ta.focus();
     } else if (el.dataset.act === "mark") {
-      if (S.sent[id]) delete S.sent[id]; else S.sent[id] = Date.now();
-      persist(); renderBar(); renderChips();
+      var was = isSent(id);
+      S.s[id] = [was ? 0 : 1, Date.now(), was ? "" : getWho()];
+      persist(); Sync.touch(); renderBar(); renderChips();
       if (flt === "all") { renderList(); return; }
       card.classList.add("leave");
       setTimeout(renderList, 280);
@@ -153,10 +231,10 @@
 
   document.addEventListener("input", function (e) {
     if (e.target.matches("textarea.note")) {
-      var card = e.target.closest(".card"), id = card.dataset.id, v = e.target.value.trim();
-      if (v) S.notes[id] = e.target.value; else delete S.notes[id];
-      persist();
-      card.querySelector(".note-btn").classList.toggle("has", !!v);
+      var card = e.target.closest(".card"), id = card.dataset.id, v = e.target.value;
+      S.n[id] = [v, Date.now()];
+      persist(); Sync.touch();
+      card.querySelector(".note-btn").classList.toggle("has", !!v.trim());
     }
   });
 
@@ -187,10 +265,14 @@
   function unlock(pw) {
     return Promise.resolve().then(function () { return decrypt(pw); }).then(function (data) {
       try { localStorage.setItem(DK, pw); } catch (e) {}
-      LEADS = data;
+      LEADS = Array.isArray(data) ? data : data.leads;
+      META = (!Array.isArray(data) && data.meta) || {};
       CAT_LIST = CATS.filter(function (c) { return LEADS.some(function (l) { return l.cat === c; }); });
       document.body.classList.remove("locked");
+      $("report-box").hidden = !META.report_phone;
       renderAll();
+      setStatus(Sync.hasToken() ? "wait" : "off");
+      Sync.start();
       return true;
     }, function () { return false; });
   }

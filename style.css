@@ -132,6 +132,25 @@ nav svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stro
   background:var(--ink);color:#fff;padding:10px 20px;border-radius:99px;font-size:14px;transition:transform .3s;z-index:20;
 }
 .toast.show{transform:translateX(-50%) translateY(0)}
+[hidden]{display:none!important}
+.ttl{display:flex;align-items:center;gap:9px}
+.dot{width:9px;height:9px;border-radius:50%;background:#cdd6d2;transition:background .3s}
+.dot.ok{background:var(--accent)}
+.dot.bad{background:#d99a6c}
+#report{
+  width:100%;margin-top:26px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:16px;
+  padding:14px 0;border-radius:14px;transition:transform .15s;
+}
+#report:active{transform:scale(.97)}
+.note-line{margin:8px 4px 0;text-align:center;color:var(--muted);font-size:12px}
+#syncbox{margin-top:28px;text-align:center}
+#sync-status{margin:0;font-size:13px;color:var(--muted)}
+#sync-token-row{display:flex;gap:8px;margin-top:10px}
+#sync-token-row input{
+  flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;
+  font-size:15px;background:var(--card);color:var(--ink);direction:ltr;
+}
+#sync-token-row button{border:0;background:var(--soft);color:var(--accent-d);font:inherit;padding:0 18px;border-radius:12px}
 /* lock screen */
 #lock{display:none;padding:60px 0 0}
 .locked #lock{display:block}

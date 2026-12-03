@@ -13,7 +13,7 @@
 <body class="locked">
 <header>
   <div class="top">
-    <h1 data-t="app_title"></h1>
+    <div class="ttl"><h1 data-t="app_title"></h1><i id="syncdot" class="dot"></i></div>
     <button id="install" class="pill" data-t="install" hidden></button>
   </div>
   <div class="bar"><i id="bar"></i></div>
@@ -36,6 +36,19 @@
     <div class="tiles" id="tiles"></div>
     <h2 data-t="stats_by_cat"></h2>
     <div id="bycat"></div>
+
+    <div id="report-box" hidden>
+      <button id="report" data-t="report_btn"></button>
+      <p class="note-line" data-t="report_note"></p>
+    </div>
+
+    <div id="syncbox">
+      <p id="sync-status"></p>
+      <div id="sync-token-row" hidden>
+        <input id="sync-token" type="password" autocomplete="off" data-tp="sync_token_ph">
+        <button id="sync-save" data-t="sync_save"></button>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -52,6 +65,7 @@
 
 <script src="texts.js"></script>
 <script src="data.enc.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
