@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#4f8f86">
+<title>تعديل الكلام</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1 data-t="editor_title"></h1>
+    <a class="pill" href="index.html" style="text-decoration:none" data-t="editor_back"></a>
+  </div>
+</header>
+<main style="padding-bottom:90px">
+  <div id="fields"></div>
+  <h2 data-t="editor_general_notes"></h2>
+  <div class="ed-field"><textarea id="gnotes" style="min-height:140px"></textarea></div>
+  <h2 data-t="editor_token"></h2>
+  <div class="ed-field">
+    <input id="token" type="password" autocomplete="off" style="direction:ltr">
+    <label data-t="editor_token_help" style="direction:rtl;text-align:right;margin:8px 0 0"></label>
+  </div>
+</main>
+<div class="ed-bar">
+  <button id="reset" data-t="editor_reset"></button>
+  <button id="save" class="main" data-t="editor_save"></button>
+</div>
+<div class="toast" id="toast"></div>
+<script src="texts.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>
