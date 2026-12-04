@@ -5,7 +5,8 @@
   var API = "https://api.github.com/repos/" + REPO + "/contents/" + FILE;
   var cfg = null, timer = null, busy = false, again = false, started = false;
 
-  function token() { try { return localStorage.getItem(TK) || ""; } catch (e) { return ""; } }
+  function clean(s) { return String(s || "").replace(/[^A-Za-z0-9_]/g, ""); } // drops hidden RTL marks / spaces from pasted keys
+  function token() { try { return clean(localStorage.getItem(TK)); } catch (e) { return ""; } }
   function headers() { return { Authorization: "Bearer " + token(), Accept: "application/vnd.github+json" }; }
   function enc(s) { var b = new TextEncoder().encode(s), bin = ""; b.forEach(function (x) { bin += String.fromCharCode(x); }); return btoa(bin); }
   function dec(s) { var bin = atob(s.replace(/\s/g, "")); return new TextDecoder().decode(Uint8Array.from(bin, function (c) { return c.charCodeAt(0); })); }
@@ -63,7 +64,7 @@
   window.Sync = {
     init: function (c) { cfg = c; },
     hasToken: function () { return !!token(); },
-    setToken: function (v) { try { localStorage.setItem(TK, String(v).trim()); } catch (e) {} },
+    setToken: function (v) { try { localStorage.setItem(TK, clean(v)); } catch (e) {} },
     run: run,
     touch: function () { clearTimeout(timer); timer = setTimeout(run, 1200); },
     start: function () {
