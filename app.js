@@ -182,7 +182,7 @@
   function setStatus(st) {
     lastStatus = st;
     var key = { ok: "sync_ok", wait: "sync_wait", offline: "sync_offline", off: "sync_off", auth: "sync_auth" }[st];
-    $("sync-status").textContent = t(key);
+    $("sync-status").textContent = t(key) + (window.Sync.info ? " [" + window.Sync.info + "]" : "");
     $("syncdot").className = "dot" + (st === "ok" ? " ok" : (st === "offline" || st === "auth" ? " bad" : ""));
     $("sync-token-row").hidden = !(st === "off" || st === "auth");
   }
@@ -195,7 +195,8 @@
       if (a && a.tagName === "TEXTAREA") return; // don't steal focus while typing a note
       refresh();
     },
-    onStatus: setStatus
+    onStatus: setStatus,
+    refresh: function () { setStatus(lastStatus); }
   });
 
   document.addEventListener("click", function (e) {

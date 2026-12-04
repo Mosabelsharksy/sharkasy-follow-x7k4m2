@@ -50,9 +50,11 @@
     if (!token()) { cfg.onStatus("off"); return Promise.resolve(); }
     if (busy) { again = true; return Promise.resolve(); }
     busy = true;
-    return cycle(0).catch(function (e) {
+    return cycle(0).then(function () { window.Sync.info = "ok " + new Date().toLocaleTimeString() + " | " + Object.keys(cfg.get().s).length; }).catch(function (e) {
+      window.Sync.info = "err: " + (e && e.message || e);
       cfg.onStatus(e && e.message === "auth" ? "auth" : "offline");
     }).then(function () {
+      if (cfg.refresh) cfg.refresh();
       busy = false;
       if (again) { again = false; return run(); }
     });
