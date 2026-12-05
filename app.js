@@ -76,6 +76,7 @@
     var done = isSent(l.id), note = noteOf(l.id), wa = waLink(l);
     var meta = [t("cat_" + l.cat), l.city, t(l.type === "w" ? "type_w" : "type_p")];
     if (l.ksa) meta.push(t("tag_ksa"));
+    meta = meta.filter(Boolean);
     var fbLabel = l.fb.indexOf("/search/") > -1 ? t("btn_facebook_search") : t("btn_facebook");
     return '<article class="card' + (done ? " done" : "") + '" data-id="' + l.id + '" style="animation-delay:' + Math.min(i, 8) * 40 + 'ms">' +
       '<div class="row"><div><h3>' + esc(l.name) + "</h3><small>" + esc(meta.join(" · ")) + "</small>" +

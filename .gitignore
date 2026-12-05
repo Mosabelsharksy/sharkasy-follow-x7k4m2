@@ -1,3 +1,5 @@
 _EXCLUDED.txt
 tools/
 *.zip
+ksa-small-pages-report.md
+ksa-small-pages.json
