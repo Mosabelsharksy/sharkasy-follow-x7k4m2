@@ -1,4 +1,4 @@
-var CACHE = "outreach-v0.8";
+var CACHE = "outreach-v0.9";
 var FILES = ["./", "index.html", "edit.html", "style.css", "texts.js", "data.enc.js", "sync.js", "app.js", "editor.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", function (e) {
