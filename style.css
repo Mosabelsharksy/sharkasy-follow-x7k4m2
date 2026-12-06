@@ -70,7 +70,11 @@ main{padding:4px 18px}
   padding:12px 0;border-radius:13px;color:var(--accent-d);background:var(--soft);
   transition:transform .15s;
 }
-.btn.wa{color:#fff;background:var(--wa)}
+.btn.fb{flex:2;color:#fff;background:var(--accent-d)}
+.btn.wa{flex:1;font-size:13px;padding:10px 0;color:#fff;background:var(--wa);opacity:.85}
+.card p.x{margin:6px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
+.card p.offer,.card p.idea{color:var(--ink)}
+#seg2{margin-top:-8px}
 .btn:active{transform:scale(.96)}
 .mark{
   width:100%;border:1.5px solid var(--line);background:transparent;color:var(--ink);

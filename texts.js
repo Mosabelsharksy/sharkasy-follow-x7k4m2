@@ -11,6 +11,10 @@ window.DEFAULT_TEXTS = {
   cat_repair: "محلات صيانة",
   cat_gifts: "مواقع صغيرة",
   cat_showroom: "معارض",
+  cat_realestate: "عقارات",
+  cat_travel: "مكاتب سفر",
+  cat_gym: "جيمات",
+  cat_other: "خدمات ومتاجر",
   filter_todo: "لسه",
   filter_done: "اتبعت",
   filter_all: "الكل",
@@ -58,10 +62,21 @@ window.DEFAULT_TEXTS = {
   type_w: "شغل",
   type_p: "شخصي",
   tag_ksa: "السعودية",
+  tag_uae: "الإمارات",
+  score_all: "كل التقييم",
+  score_strong: "قوي",
+  score_medium: "متوسط",
+  score_weak: "ضعيف",
+  lbl_offer: "العرض",
+  lbl_idea: "فكرة",
   wa_message_cafe: "السلام عليكم، معاك مصعب. عندي عرض مناسب لـ {name}، تحب أبعتلك التفاصيل؟",
   wa_message_repair: "السلام عليكم، معاك مصعب. عندي عرض مناسب لـ {name}، تحب أبعتلك التفاصيل؟",
   wa_message_gifts: "السلام عليكم، معاك مصعب. عندي عرض مناسب لـ {name}، تحب أبعتلك التفاصيل؟",
-  wa_message_showroom: "السلام عليكم، معاك مصعب. عندي عرض مناسب لـ {name}، تحب أبعتلك التفاصيل؟"
+  wa_message_showroom: "السلام عليكم، معاك مصعب. عندي عرض مناسب لـ {name}، تحب أبعتلك التفاصيل؟",
+  wa_message_realestate: "السلام عليكم، معاك مصعب. عندي عرض مناسب لـ {name}، تحب أبعتلك التفاصيل؟",
+  wa_message_travel: "السلام عليكم، معاك مصعب. عندي عرض مناسب لـ {name}، تحب أبعتلك التفاصيل؟",
+  wa_message_gym: "السلام عليكم، معاك مصعب. عندي عرض مناسب لـ {name}، تحب أبعتلك التفاصيل؟",
+  wa_message_other: "السلام عليكم، معاك مصعب. عندي عرض مناسب لـ {name}، تحب أبعتلك التفاصيل؟"
 };
 
 /* Edited texts live in overrides.json (written by edit.html through GitHub).

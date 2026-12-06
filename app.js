@@ -21,8 +21,8 @@
   }
 
   // leads arrive encrypted (data.enc.js) and are filled in by unlock()
-  var CATS = ["cafe", "repair", "gifts", "showroom"], LEADS = [], CAT_LIST = [], META = {};
-  var cat = "all", flt = "todo", shown = PAGE, lastStatus = "wait";
+  var CATS = ["cafe", "repair", "gifts", "showroom", "realestate", "travel", "gym", "other"], LEADS = [], CAT_LIST = [], META = {};
+  var cat = "all", flt = "todo", sc = "all", shown = PAGE, lastStatus = "wait";
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
 
@@ -60,6 +60,9 @@
     $("seg").innerHTML = ["todo", "done", "all"].map(function (k) {
       return '<button class="' + (k === flt ? "on" : "") + '" data-flt="' + k + '">' + esc(t("filter_" + k)) + "</button>";
     }).join("");
+    if ($("seg2")) $("seg2").innerHTML = ["all", "strong", "medium", "weak"].map(function (k) {
+      return '<button class="' + (k === sc ? "on" : "") + '" data-sc="' + k + '">' + esc(t("score_" + k)) + "</button>";
+    }).join("");
   }
 
   var noteIcon = '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>';
@@ -67,20 +70,32 @@
   function filtered() {
     return LEADS.filter(function (l) {
       if (cat !== "all" && l.cat !== cat) return false;
+      if (sc !== "all" && l.score !== sc) return false;
       var done = isSent(l.id);
       return flt === "all" || (flt === "done" ? done : !done);
     });
+  }
+
+  function extraHtml(l) {
+    var h = "";
+    if (l.offer) h += '<p class="x offer"><b>' + esc(t("lbl_offer")) + ":</b> " + esc(l.offer) + "</p>";
+    if (l.idea) h += '<p class="x idea"><b>' + esc(t("lbl_idea")) + ":</b> " + esc(l.idea) + "</p>";
+    if (l.why) h += '<p class="x why">' + esc(l.why) + "</p>";
+    return h;
   }
 
   function cardHtml(l, i) {
     var done = isSent(l.id), note = noteOf(l.id), wa = waLink(l);
     var meta = [t("cat_" + l.cat), l.city, t(l.type === "w" ? "type_w" : "type_p")];
     if (l.ksa) meta.push(t("tag_ksa"));
+    if (l.uae) meta.push(t("tag_uae"));
+    if (l.score) meta.push(t("score_" + l.score));
     meta = meta.filter(Boolean);
     var fbLabel = l.fb.indexOf("/search/") > -1 ? t("btn_facebook_search") : t("btn_facebook");
     return '<article class="card' + (done ? " done" : "") + '" data-id="' + l.id + '" style="animation-delay:' + Math.min(i, 8) * 40 + 'ms">' +
       '<div class="row"><div><h3>' + esc(l.name) + "</h3><small>" + esc(meta.join(" · ")) + "</small>" +
-      (l.phone ? '<br><span class="phone">' + esc(l.phone) + "</span>" : "") + "</div>" +
+      (l.phone ? '<br><span class="phone">' + esc(l.phone) + "</span>" : "") +
+      (l.ph2 ? ' <span class="phone">' + esc(l.ph2) + "</span>" : "") + extraHtml(l) + "</div>" +
       '<button class="note-btn' + (note ? " has" : "") + '" data-act="note">' + noteIcon + "</button></div>" +
       '<div class="acts"><a class="btn fb" href="' + esc(l.fb) + '" target="_blank" rel="noopener">' + esc(fbLabel) + "</a>" +
       (wa ? '<a class="btn wa" href="' + esc(wa) + '" target="_blank" rel="noopener">' + esc(t("btn_whatsapp")) + "</a>" : "") + "</div>" +
@@ -212,6 +227,7 @@
     }
     if (el.dataset.view) return show(el.dataset.view);
     if (el.dataset.cat) { cat = el.dataset.cat; shown = PAGE; return renderAll(); }
+    if (el.dataset.sc) { sc = el.dataset.sc; shown = PAGE; return renderAll(); }
     if (el.dataset.flt) { flt = el.dataset.flt; shown = PAGE; return renderAll(); }
     if (el.dataset.act === "more") return appendMore();
     var card = el.closest(".card");
@@ -267,7 +283,7 @@
   function unlock(pw) {
     return Promise.resolve().then(function () { return decrypt(pw); }).then(function (data) {
       try { localStorage.setItem(DK, pw); } catch (e) {}
-      LEADS = Array.isArray(data) ? data : data.leads;
+      LEADS = (Array.isArray(data) ? data : data.leads).filter(function (l) { return l.score !== "out"; });
       META = (!Array.isArray(data) && data.meta) || {};
       CAT_LIST = CATS.filter(function (c) { return LEADS.some(function (l) { return l.cat === c; }); });
       document.body.classList.remove("locked");
