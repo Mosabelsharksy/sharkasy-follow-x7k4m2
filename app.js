@@ -2,8 +2,11 @@
   var LS = "st2", PAGE = 30;
   // state: s[id] = [1|0 sent, timestamp, sender]   n[id] = [note text, timestamp]
   function load() {
-    try { var o = JSON.parse(localStorage.getItem(LS)); if (o && o.s && o.n) return o; } catch (e) {}
-    return { s: {}, n: {} };
+    var o = null;
+    try { o = JSON.parse(localStorage.getItem(LS)); } catch (e) {}
+    if (!o || !o.s || !o.n) o = { s: {}, n: {} };
+    ["r", "m", "f", "c"].forEach(function (k) { o[k] = o[k] || {}; });
+    return o;
   }
   var S = load();
   function persist() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
@@ -130,6 +133,7 @@
   }
 
   function renderStats() {
+    renderRates();
     var s = stats(LEADS);
     var tiles = [["stat_sent", s.sent], ["stat_remaining", s.rem], ["stat_today", s.today], ["stat_week", s.week]];
     $("tiles").innerHTML = tiles.map(function (x, i) {
@@ -161,7 +165,7 @@
   }
 
   function renderAll() { renderChips(); renderList(); renderBar(); }
-  function refresh() { renderAll(); if (statsVisible()) renderStats(); }
+  function refresh() { renderAll(); if (statsVisible()) renderStats(); if (!$("v-batch").hidden) renderBatch(); }
 
   // ---- report to WhatsApp ----
   function reportText() {
@@ -197,10 +201,20 @@
   }
 
   // ---- batch mode: prepared messages, YOU press send. The app only logs which account sent what, and when ----
-  var BT = { mode: 1, q: null }, CAP = 50;
+  var BT = { mode: 1, find: "", edits: {} }, CAP = 50, FOLLOW_DAYS = 3;
   function lsGet(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-  function senders() { return lsGet("snd", ["فيس 1", "فيس 2", "فيس 3", "فيس 4", "فيس 5", "واتس 1", "واتس 2", "واتس 3"]); }
+  // reply / message2 / follow-up flags live in the synced state: map[id] = [1, timestamp]
+  function has(k, id) { var r = S[k][id]; return !!(r && r[0]); }
+  function flag(k, id) { S[k][id] = [1, Date.now()]; persist(); Sync.touch(); }
+  (function () { // move flags saved by v1.3 on this device into the synced state
+    [["bt_rep", "r"], ["bt_m2", "m"]].forEach(function (p) {
+      var old = lsGet(p[0], null); if (!old) return;
+      for (var id in old) if (!S[p[1]][id]) S[p[1]][id] = [1, old[id]];
+      persist(); try { localStorage.removeItem(p[0]); } catch (e) {}
+    });
+  })();
+  function senders() { return (S.c.snd && S.c.snd[0]) || lsGet("snd", ["فيس 1", "فيس 2", "فيس 3", "فيس 4", "فيس 5", "واتس 1", "واتس 2", "واتس 3"]); }
   function curSender() { var s = senders(), c = lsGet("snd_cur", s[0]); return s.indexOf(c) > -1 ? c : s[0]; }
   function sentToday(name) {
     var sod = startOfDay(), n = 0;
@@ -208,11 +222,15 @@
     return n;
   }
   function pick(arr, id) { return arr[id % arr.length]; }
+  function bankKey(l, step) {
+    if (step === 1) return l.cat === "repair" ? "m1_repair" : "m1";
+    if (step === 3) return "follow";
+    return l.cat === "repair" ? "m2_repair" : l.cat === "cafe" ? "m2_cafe" : "m2_site";
+  }
+  function variantOf(l) { var k = bankKey(l, 1); return k + ":" + (l.id % window.MSGS[k].length); }
   function msgFor(l, step) {
-    var M = window.MSGS, txt;
-    if (step === 1) txt = pick(l.cat === "repair" ? M.m1_repair : M.m1, l.id);
-    else txt = pick(l.cat === "repair" ? M.m2_repair : l.cat === "cafe" ? M.m2_cafe : M.m2_site, l.id);
-    return txt.replace(/\{name\}/g, l.name);
+    var e = BT.edits[l.id + ":" + step];
+    return e != null ? e : pick(window.MSGS[bankKey(l, step)], l.id).replace(/\{name\}/g, l.name);
   }
   var RANK = { strong: 0, medium: 1, weak: 2 };
   function newBatch() {
@@ -229,7 +247,8 @@
       '<button data-bt="rename">تعديل الأسماء</button></div>' +
       '<p class="bt-cap">اليوم من <b>' + esc(cur) + '</b>: <b class="' + (over ? "over" : "") + '">' + n + "/" + CAP + "</b>" + (over ? " — وصلت الحد، بدّل الحساب" : "") + "</p>" +
       '<div class="bt-top"><button data-bt="m1" class="' + (BT.mode === 1 ? "on" : "") + '">رسالة 1 (جدد)</button>' +
-      '<button data-bt="m2" class="' + (BT.mode === 2 ? "on" : "") + '">رسالة 2 (ردّوا)</button></div>';
+      '<button data-bt="m2" class="' + (BT.mode === 2 ? "on" : "") + '">رسالة 2 (ردّوا)</button>' +
+      '<button data-bt="m3" class="' + (BT.mode === 3 ? "on" : "") + '">متابعة (' + dueFollow().length + ")</button></div>";
     if (BT.mode === 1) {
       var q = lsGet("bt_q", null) || newBatch();
       q = q.filter(function (id) { return !isSent(id); });
@@ -244,24 +263,66 @@
           (l.phone ? '<button data-bt="wa">واتس</button>' : "") + "</div>" +
           '<div class="bt-acts" style="margin-top:8px"><button class="ok" data-bt="sent">اتبعتت ✓ التالي</button><button class="sec" data-bt="skip">تخطي</button></div></div>';
       }
-    } else {
-      var rep = lsGet("bt_rep", {}), m2 = lsGet("bt_m2", {});
-      var wait = LEADS.filter(function (l) { return isSent(l.id) && !rep[l.id]; }).sort(function (a, b) { return sentAt(b.id) - sentAt(a.id); }).slice(0, 25);
-      var ready = LEADS.filter(function (l) { return rep[l.id] && !m2[l.id]; });
+    } else if (BT.mode === 2) {
+      var ready = LEADS.filter(function (l) { return has("r", l.id) && !has("m", l.id); });
       h += "<h2>ردّوا عليك — رسالة 2 (" + ready.length + ")</h2>";
       if (!ready.length) h += '<p class="bt-cap">لسه حد ما سجلتلوش رد.</p>';
-      ready.forEach(function (l) {
-        h += '<div class="bt-card" data-id="' + l.id + '"><h3>' + esc(l.name) + "</h3><small>" + esc(S.s[l.id] && S.s[l.id][2] || "") + " · رسالة 1 اتبعتت</small>" +
-          '<textarea class="bt-m2">' + esc(msgFor(l, 2)) + "</textarea>" +
-          '<div class="bt-acts"><button data-bt="fb2">فيس: انسخ وافتح</button>' + (l.phone ? '<button data-bt="wa2">واتس</button>' : "") +
-          '</div><div class="bt-acts" style="margin-top:8px"><button class="ok" data-bt="sent2">اتبعتت رسالة 2 ✓</button></div></div>';
-      });
-      h += "<h2>اتبعتلهم ومستنيين رد (آخر " + wait.length + ")</h2>";
-      wait.forEach(function (l) {
-        h += '<div class="bt-row" data-id="' + l.id + '"><span>' + esc(l.name.slice(0, 32)) + ' <small>' + esc(S.s[l.id][2] || "") + '</small></span><button data-bt="replied">رد عليا ✓</button></div>';
-      });
+      ready.forEach(function (l) { h += stepCard(l, 2); });
+      h += "<h2>مستنيين رد</h2>" + '<input id="bt-find" placeholder="دوّر باسم المحل اللي رد" value="' + esc(BT.find) + '"><div id="bt-wait">' + waitRows() + "</div>";
+    } else {
+      var due = dueFollow();
+      h += "<h2>محتاجين متابعة (" + due.length + ")</h2>" +
+        '<p class="bt-cap">عدّى ' + FOLLOW_DAYS + " أيام ومردّوش. متابعة واحدة بس لكل محل.</p>";
+      due.slice(0, 20).forEach(function (l) { h += stepCard(l, 3); });
+      if (!due.length) h += '<p class="bt-cap">مفيش حد محتاج متابعة النهارده.</p>';
     }
     $("bt").innerHTML = h;
+  }
+  function who(l) { var r = S.s[l.id] || []; return [r[2], r[4]].filter(Boolean).join(" · "); }
+  function stepCard(l, step) {
+    var d = Math.floor((Date.now() - sentAt(l.id)) / 864e5);
+    return '<div class="bt-card" data-id="' + l.id + '" data-step="' + step + '"><h3>' + esc(l.name) + "</h3><small>" + esc(who(l)) + (step === 3 ? " · من " + d + " يوم" : "") + "</small>" +
+      "<textarea>" + esc(msgFor(l, step)) + "</textarea>" +
+      '<div class="bt-acts"><button data-bt="fb2">فيس: انسخ وافتح</button>' + (l.phone ? '<button data-bt="wa2">واتس</button>' : "") +
+      '</div><div class="bt-acts" style="margin-top:8px"><button class="ok" data-bt="' + (step === 2 ? "sent2" : "sentf") + '">اتبعتت ✓</button>' +
+      (step === 3 ? '<button class="sec" data-bt="replied">رد عليا</button>' : "") + "</div></div>";
+  }
+  function waitRows() {
+    var q = BT.find.trim().toLowerCase();
+    return LEADS.filter(function (l) { return isSent(l.id) && !has("r", l.id) && (!q || l.name.toLowerCase().indexOf(q) > -1); })
+      .sort(function (a, b) { return sentAt(b.id) - sentAt(a.id); }).slice(0, 25).map(function (l) {
+        return '<div class="bt-row" data-id="' + l.id + '"><span>' + esc(l.name.slice(0, 32)) + " <small>" + esc(who(l)) + '</small></span><button data-bt="replied">رد عليا ✓</button></div>';
+      }).join("");
+  }
+  function dueFollow() {
+    var limit = Date.now() - FOLLOW_DAYS * 864e5;
+    return LEADS.filter(function (l) { return isSent(l.id) && sentAt(l.id) <= limit && !has("r", l.id) && !has("f", l.id); })
+      .sort(function (a, b) { return sentAt(b.id) - sentAt(a.id); });
+  }
+  // ---- what gets replies ----
+  function renderRates() {
+    var sent = LEADS.filter(function (l) { return isSent(l.id); });
+    function table(title, keyOf, label) {
+      var g = {};
+      sent.forEach(function (l) {
+        var k = keyOf(l); if (!k) return;
+        g[k] = g[k] || [0, 0]; g[k][0]++; if (has("r", l.id)) g[k][1]++;
+      });
+      var keys = Object.keys(g).sort(function (a, b) { return g[b][1] / g[b][0] - g[a][1] / g[a][0] || g[b][0] - g[a][0]; });
+      if (!keys.length) return "";
+      return "<h3>" + title + "</h3>" + keys.map(function (k) {
+        var n = g[k][0], y = g[k][1];
+        return '<div class="bt-row"><span>' + esc(label(k)) + (n < 20 ? " <small>(عينة صغيرة)</small>" : "") + "</span><b>" + Math.round(y / n * 100) + "% <small>" + y + "/" + n + "</small></b></div>";
+      }).join("");
+    }
+    var total = sent.filter(function (l) { return has("r", l.id); }).length;
+    $("rates").innerHTML = "<h2>إيه اللي بيجيب رد</h2><p class=\"bt-cap\">ردّ " + total + " من " + sent.length + ". النسب دقيقة بس لو بتسجّل كل رد.</p>" +
+      table("حسب النوع", function (l) { return l.cat; }, function (k) { return t("cat_" + k); }) +
+      table("حسب الحساب", function (l) { return S.s[l.id][3] ? S.s[l.id][2] : ""; }, function (k) { return k; }) +
+      table("حسب الرسالة الأولى", function (l) { return S.s[l.id][3] || ""; }, function (k) {
+        var p = k.split(":"), m = (window.MSGS[p[0]] || [])[+p[1]] || k;
+        return (p[0] === "m1_repair" ? "صيانة: " : "") + m.replace(/\s+/g, " ").slice(0, 40) + "…";
+      });
   }
   function copyText(s) {
     try { if (navigator.clipboard) { navigator.clipboard.writeText(s); return; } } catch (e) {}
@@ -270,12 +331,13 @@
   }
   function btClick(el) {
     var a = el.dataset.bt, box = el.closest("[data-id]"), id = box ? +box.dataset.id : 0, l = id ? byId(id) : null;
+    if (a === "m3") { BT.mode = 3; return renderBatch(); }
     var ta = box && box.querySelector("textarea"), txt = ta ? ta.value : "";
     if (a === "m1" || a === "m2") { BT.mode = a === "m1" ? 1 : 2; return renderBatch(); }
     if (a === "newb") { newBatch(); return renderBatch(); }
     if (a === "rename") {
       var v = window.prompt("أسماء الحسابات، مفصولة بفاصلة", senders().join("،"));
-      if (v) { var arr = v.split(/[,،]/).map(function (x) { return x.trim(); }).filter(Boolean); if (arr.length) { lsSet("snd", arr); lsSet("snd_cur", arr[0]); } }
+      if (v) { var arr = v.split(/[,،]/).map(function (x) { return x.trim(); }).filter(Boolean); if (arr.length) { S.c.snd = [arr, Date.now()]; persist(); Sync.touch(); lsSet("snd_cur", arr[0]); } }
       return renderBatch();
     }
     if (a === "fb" || a === "fb2") { copyText(txt); window.open(l.fb, "_blank", "noopener"); el.textContent = "اتنسخت ✓ الزق في الماسنجر"; return; }
@@ -283,13 +345,21 @@
     if (a === "sent") {
       var cur = curSender();
       if (sentToday(cur) >= CAP && !window.confirm("وصلت " + CAP + " النهارده من " + cur + ". تكمل؟")) return;
-      S.s[id] = [1, Date.now(), cur]; persist(); Sync.touch(); renderBar();
+      S.s[id] = [1, Date.now(), cur, variantOf(l), getWho()]; persist(); Sync.touch(); renderBar();
       return renderBatch();
     }
     if (a === "skip") { var q = lsGet("bt_q", []); q.push(q.shift()); lsSet("bt_q", q); return renderBatch(); }
-    if (a === "replied") { var r = lsGet("bt_rep", {}); r[id] = Date.now(); lsSet("bt_rep", r); return renderBatch(); }
-    if (a === "sent2") { var m = lsGet("bt_m2", {}); m[id] = Date.now(); lsSet("bt_m2", m); return renderBatch(); }
+    if (a === "replied") { flag("r", id); return renderBatch(); }
+    if (a === "sent2") { flag("m", id); return renderBatch(); }
+    if (a === "sentf") { flag("f", id); return renderBatch(); }
   }
+  document.addEventListener("input", function (e) {
+    var el = e.target;
+    if (el.id === "bt-find") { BT.find = el.value; $("bt-wait").innerHTML = waitRows(); return; }
+    if (el.tagName === "TEXTAREA" && el.closest("#bt")) {
+      var box = el.closest("[data-id]"); BT.edits[box.dataset.id + ":" + (box.dataset.step || 1)] = el.value;
+    }
+  });
   document.addEventListener("change", function (e) {
     if (e.target.dataset && e.target.dataset.btsel) { lsSet("snd_cur", e.target.value); renderBatch(); }
   });
@@ -308,7 +378,7 @@
     set: function (m) {
       S = m; persist();
       var a = document.activeElement;
-      if (a && a.tagName === "TEXTAREA") return; // don't steal focus while typing a note
+      if (a && (a.tagName === "TEXTAREA" || a.id === "bt-find")) return; // do not steal focus while typing
       refresh();
     },
     onStatus: setStatus,

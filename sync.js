@@ -12,31 +12,34 @@
   function dec(s) { var bin = atob(s.replace(/\s/g, "")); return new TextDecoder().decode(Uint8Array.from(bin, function (c) { return c.charCodeAt(0); })); }
   function newer(a, b) { if (!a) return b; if (!b) return a; return b[1] > a[1] ? b : a; }
 
+  var KEYS = ["s", "n", "r", "m", "f", "c"]; // sent, notes, replied, message2, follow-up, config
   function merge(a, b) {
-    var out = { s: {}, n: {} };
-    ["s", "n"].forEach(function (k) {
+    var out = {};
+    KEYS.forEach(function (k) {
+      out[k] = {};
       var x = a[k] || {}, y = b[k] || {};
       Object.keys(x).concat(Object.keys(y)).forEach(function (id) { out[k][id] = newer(x[id], y[id]); });
     });
     return out;
   }
   function sorted(o) { var r = {}; Object.keys(o || {}).sort().forEach(function (k) { r[k] = o[k]; }); return r; }
-  function canon(o) { return JSON.stringify({ s: sorted(o.s), n: sorted(o.n) }); }
+  function pack(o) { var r = { v: 2 }; KEYS.forEach(function (k) { r[k] = sorted(o[k]); }); return r; }
+  function canon(o) { return JSON.stringify(pack(o)); }
 
   function cycle(tries) {
     return fetch(API + "?t=" + Date.now(), { headers: headers(), cache: "no-store" }).then(function (g) {
-      if (g.status === 404) return { remote: { s: {}, n: {} }, sha: undefined };
+      if (g.status === 404) return { remote: {}, sha: undefined };
       if (g.status === 401 || g.status === 403) throw new Error("auth");
       if (!g.ok) throw new Error("get " + g.status);
       return g.json().then(function (j) {
         var r = {}; try { r = JSON.parse(dec(j.content)); } catch (e) {}
-        return { remote: { s: r.s || {}, n: r.n || {} }, sha: j.sha };
+        return { remote: r, sha: j.sha };
       });
     }).then(function (x) {
       var local = cfg.get(), merged = merge(local, x.remote);
       if (canon(merged) !== canon(local)) cfg.set(merged);
       if (canon(merged) === canon(x.remote)) { cfg.onStatus("ok"); return; }
-      var body = { message: "sync", content: enc(JSON.stringify({ v: 1, s: merged.s, n: merged.n })), sha: x.sha };
+      var body = { message: "sync", content: enc(canon(merged)), sha: x.sha };
       return fetch(API, { method: "PUT", headers: headers(), body: JSON.stringify(body) }).then(function (p) {
         if (p.status === 409 || p.status === 422) { if (tries < 3) return cycle(tries + 1); throw new Error("conflict"); }
         if (p.status === 401 || p.status === 403) throw new Error("auth");
