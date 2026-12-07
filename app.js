@@ -153,8 +153,10 @@
   function show(v) {
     $("v-list").hidden = v !== "list";
     $("v-stats").hidden = v !== "stats";
+    $("v-batch").hidden = v !== "batch";
     document.querySelectorAll("nav button").forEach(function (b) { b.classList.toggle("on", b.dataset.view === v); });
     if (v === "stats") renderStats();
+    if (v === "batch") renderBatch();
     window.scrollTo(0, 0);
   }
 
@@ -194,6 +196,104 @@
     window.open(url, "_blank", "noopener");
   }
 
+  // ---- batch mode: prepared messages, YOU press send. The app only logs which account sent what, and when ----
+  var BT = { mode: 1, q: null }, CAP = 50;
+  function lsGet(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function senders() { return lsGet("snd", ["فيس 1", "فيس 2", "فيس 3", "فيس 4", "فيس 5", "واتس 1", "واتس 2", "واتس 3"]); }
+  function curSender() { var s = senders(), c = lsGet("snd_cur", s[0]); return s.indexOf(c) > -1 ? c : s[0]; }
+  function sentToday(name) {
+    var sod = startOfDay(), n = 0;
+    for (var id in S.s) { var r = S.s[id]; if (r && r[0] === 1 && r[1] >= sod && r[2] === name) n++; }
+    return n;
+  }
+  function pick(arr, id) { return arr[id % arr.length]; }
+  function msgFor(l, step) {
+    var M = window.MSGS, txt;
+    if (step === 1) txt = pick(l.cat === "repair" ? M.m1_repair : M.m1, l.id);
+    else txt = pick(l.cat === "repair" ? M.m2_repair : l.cat === "cafe" ? M.m2_cafe : M.m2_site, l.id);
+    return txt.replace(/\{name\}/g, l.name);
+  }
+  var RANK = { strong: 0, medium: 1, weak: 2 };
+  function newBatch() {
+    var q = LEADS.filter(function (l) { return !isSent(l.id) && l.score !== "weak"; })
+      .sort(function (a, b) { return (RANK[a.score] - RANK[b.score]) || (a.id - b.id); })
+      .slice(0, 50).map(function (l) { return l.id; });
+    lsSet("bt_q", q); return q;
+  }
+  function byId(id) { for (var i = 0; i < LEADS.length; i++) if (LEADS[i].id === id) return LEADS[i]; }
+  function renderBatch() {
+    var cur = curSender(), n = sentToday(cur), over = n >= CAP;
+    var h = '<div class="bt-top"><select data-btsel="1">' + senders().map(function (s) {
+      return "<option" + (s === cur ? " selected" : "") + ">" + esc(s) + "</option>"; }).join("") + "</select>" +
+      '<button data-bt="rename">تعديل الأسماء</button></div>' +
+      '<p class="bt-cap">اليوم من <b>' + esc(cur) + '</b>: <b class="' + (over ? "over" : "") + '">' + n + "/" + CAP + "</b>" + (over ? " — وصلت الحد، بدّل الحساب" : "") + "</p>" +
+      '<div class="bt-top"><button data-bt="m1" class="' + (BT.mode === 1 ? "on" : "") + '">رسالة 1 (جدد)</button>' +
+      '<button data-bt="m2" class="' + (BT.mode === 2 ? "on" : "") + '">رسالة 2 (ردّوا)</button></div>';
+    if (BT.mode === 1) {
+      var q = lsGet("bt_q", null) || newBatch();
+      q = q.filter(function (id) { return !isSent(id); });
+      lsSet("bt_q", q);
+      if (!q.length) h += '<div class="bt-card"><p>الدفعة خلصت 🎉</p><div class="bt-acts"><button data-bt="newb">ابدأ دفعة 50 جديدة</button></div></div>';
+      else {
+        var l = byId(q[0]), fbS = l.fb.indexOf("/search/") > -1;
+        h += '<p class="bt-cap">باقي في الدفعة: ' + q.length + "</p>" +
+          '<div class="bt-card" data-id="' + l.id + '"><h3>' + esc(l.name) + "</h3><small>" + esc([t("cat_" + l.cat), l.city, l.score ? t("score_" + l.score) : ""].filter(Boolean).join(" · ")) + "</small>" +
+          '<textarea id="bt-msg">' + esc(msgFor(l, 1)) + "</textarea>" +
+          '<div class="bt-acts"><button data-bt="fb">' + (fbS ? "فيس (بحث): انسخ وافتح" : "فيس: انسخ وافتح") + "</button>" +
+          (l.phone ? '<button data-bt="wa">واتس</button>' : "") + "</div>" +
+          '<div class="bt-acts" style="margin-top:8px"><button class="ok" data-bt="sent">اتبعتت ✓ التالي</button><button class="sec" data-bt="skip">تخطي</button></div></div>';
+      }
+    } else {
+      var rep = lsGet("bt_rep", {}), m2 = lsGet("bt_m2", {});
+      var wait = LEADS.filter(function (l) { return isSent(l.id) && !rep[l.id]; }).sort(function (a, b) { return sentAt(b.id) - sentAt(a.id); }).slice(0, 25);
+      var ready = LEADS.filter(function (l) { return rep[l.id] && !m2[l.id]; });
+      h += "<h2>ردّوا عليك — رسالة 2 (" + ready.length + ")</h2>";
+      if (!ready.length) h += '<p class="bt-cap">لسه حد ما سجلتلوش رد.</p>';
+      ready.forEach(function (l) {
+        h += '<div class="bt-card" data-id="' + l.id + '"><h3>' + esc(l.name) + "</h3><small>" + esc(S.s[l.id] && S.s[l.id][2] || "") + " · رسالة 1 اتبعتت</small>" +
+          '<textarea class="bt-m2">' + esc(msgFor(l, 2)) + "</textarea>" +
+          '<div class="bt-acts"><button data-bt="fb2">فيس: انسخ وافتح</button>' + (l.phone ? '<button data-bt="wa2">واتس</button>' : "") +
+          '</div><div class="bt-acts" style="margin-top:8px"><button class="ok" data-bt="sent2">اتبعتت رسالة 2 ✓</button></div></div>';
+      });
+      h += "<h2>اتبعتلهم ومستنيين رد (آخر " + wait.length + ")</h2>";
+      wait.forEach(function (l) {
+        h += '<div class="bt-row" data-id="' + l.id + '"><span>' + esc(l.name.slice(0, 32)) + ' <small>' + esc(S.s[l.id][2] || "") + '</small></span><button data-bt="replied">رد عليا ✓</button></div>';
+      });
+    }
+    $("bt").innerHTML = h;
+  }
+  function copyText(s) {
+    try { if (navigator.clipboard) { navigator.clipboard.writeText(s); return; } } catch (e) {}
+    var ta = document.createElement("textarea"); ta.value = s; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e) {} ta.remove();
+  }
+  function btClick(el) {
+    var a = el.dataset.bt, box = el.closest("[data-id]"), id = box ? +box.dataset.id : 0, l = id ? byId(id) : null;
+    var ta = box && box.querySelector("textarea"), txt = ta ? ta.value : "";
+    if (a === "m1" || a === "m2") { BT.mode = a === "m1" ? 1 : 2; return renderBatch(); }
+    if (a === "newb") { newBatch(); return renderBatch(); }
+    if (a === "rename") {
+      var v = window.prompt("أسماء الحسابات، مفصولة بفاصلة", senders().join("،"));
+      if (v) { var arr = v.split(/[,،]/).map(function (x) { return x.trim(); }).filter(Boolean); if (arr.length) { lsSet("snd", arr); lsSet("snd_cur", arr[0]); } }
+      return renderBatch();
+    }
+    if (a === "fb" || a === "fb2") { copyText(txt); window.open(l.fb, "_blank", "noopener"); el.textContent = "اتنسخت ✓ الزق في الماسنجر"; return; }
+    if (a === "wa" || a === "wa2") { window.open("https://wa.me/" + waNumber(l.phone) + "?text=" + encodeURIComponent(txt), "_blank", "noopener"); return; }
+    if (a === "sent") {
+      var cur = curSender();
+      if (sentToday(cur) >= CAP && !window.confirm("وصلت " + CAP + " النهارده من " + cur + ". تكمل؟")) return;
+      S.s[id] = [1, Date.now(), cur]; persist(); Sync.touch(); renderBar();
+      return renderBatch();
+    }
+    if (a === "skip") { var q = lsGet("bt_q", []); q.push(q.shift()); lsSet("bt_q", q); return renderBatch(); }
+    if (a === "replied") { var r = lsGet("bt_rep", {}); r[id] = Date.now(); lsSet("bt_rep", r); return renderBatch(); }
+    if (a === "sent2") { var m = lsGet("bt_m2", {}); m[id] = Date.now(); lsSet("bt_m2", m); return renderBatch(); }
+  }
+  document.addEventListener("change", function (e) {
+    if (e.target.dataset && e.target.dataset.btsel) { lsSet("snd_cur", e.target.value); renderBatch(); }
+  });
+
   // ---- sync status ----
   function setStatus(st) {
     lastStatus = st;
@@ -225,6 +325,7 @@
       Sync.setToken(v); $("sync-token").value = ""; setStatus("wait"); Sync.run();
       return;
     }
+    if (el.dataset.bt) return btClick(el);
     if (el.dataset.view) return show(el.dataset.view);
     if (el.dataset.cat) { cat = el.dataset.cat; shown = PAGE; return renderAll(); }
     if (el.dataset.sc) { sc = el.dataset.sc; shown = PAGE; return renderAll(); }
