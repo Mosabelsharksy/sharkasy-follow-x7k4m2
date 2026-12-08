@@ -24,8 +24,8 @@
   }
 
   // leads arrive encrypted (data.enc.js) and are filled in by unlock()
-  var CATS = ["cafe", "repair", "gifts", "showroom", "realestate", "travel", "gym", "other"], LEADS = [], CAT_LIST = [], META = {};
-  var cat = "all", flt = "todo", sc = "all", shown = PAGE, lastStatus = "wait";
+  var CATS = ["cafe", "repair", "gifts", "showroom", "realestate", "travel", "gym", "other", "reels", "teacher"], LEADS = [], CAT_LIST = [], META = {};
+  var shown = PAGE, lastStatus = "wait";
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
 
@@ -54,30 +54,155 @@
     return "https://wa.me/" + waNumber(l.phone) + "?text=" + encodeURIComponent(t("wa_message_" + l.cat).replace("{name}", l.name));
   }
 
-  function renderChips() {
-    $("chips").innerHTML = ["all"].concat(CAT_LIST).map(function (c) {
-      var pool = c === "all" ? LEADS : LEADS.filter(function (l) { return l.cat === c; });
-      var rem = pool.filter(function (l) { return !isSent(l.id); }).length;
-      return '<button class="chip' + (c === cat ? " on" : "") + '" data-cat="' + c + '">' + esc(t("cat_" + c)) + "<b>" + rem + "</b></button>";
+  // ---- sections: add a new one here. A section whose cats have no leads shows as "soon" ----
+  var SECTIONS = [
+    { k: "repair", name: "أداة الصيانة", cats: ["repair"] },
+    { k: "sites", name: "مواقع", cats: ["gifts", "cafe", "realestate", "showroom", "travel", "gym", "other"] },
+    { k: "reels", name: "فيديوهات ريلز", cats: ["reels"] },
+    { k: "teachers", name: "المدرسين", cats: ["teacher"] }
+  ];
+  var COUNTRIES = [["eg", "مصر"], ["ksa", "السعودية"], ["uae", "الإمارات"]];
+  var TIERS = [["a", "أقل من ألف", 0, 1e3], ["b", "1 – 5 آلاف", 1e3, 5e3], ["c", "5 – 20 ألف", 5e3, 2e4], ["d", "20 – 100 ألف", 2e4, 1e5], ["e", "أكتر من 100 ألف", 1e5, 1e12], ["x", "مش معروف"]];
+  var SORTS = [["def", "الترتيب العادي"], ["score", "الأقوى الأول"], ["fhi", "المتابعين: الأكتر الأول"], ["flo", "المتابعين: الأقل الأول"]];
+  var CITIES = [["إسكندرية", /سكندرية/], ["القاهرة", /القاهرة|العاصمة الإدارية/], ["الجيزة", /الجيزة/], ["الشارقة", /الشارقة/], ["دبي", /دبي/], ["عجمان", /عجمان/], ["أبوظبي", /أبو ?ظبي/], ["الرياض", /الرياض/], ["جدة", /جدة/], ["الدمام", /الدمام/], ["المدينة المنورة", /المدينة المنورة/]];
+
+  function blankF() { return { st: "todo", q: "", country: "all", tier: "all", sc: "all", city: "all", sort: "def" }; }
+  var NAV = { sec: null, cat: null }, F = blankF(), panel = false;
+
+  function country(l) { return l.ksa ? "ksa" : l.uae ? "uae" : "eg"; }
+  // some Saudi pages carry an Egyptian city in the source data: do not show or filter by it
+  function shownCity(l) { return country(l) !== "eg" && /القاهرة|سكندرية|الجيزة/.test(l.city || "") ? "" : l.city || ""; }
+  function cityOf(l) {
+    var c = shownCity(l);
+    if (!c || c.indexOf("مش مكتوبة") > -1) return "";
+    for (var i = 0; i < CITIES.length; i++) if (CITIES[i][1].test(c)) return CITIES[i][0];
+    return c.split(/[،(]/)[0].trim();
+  }
+  function tierOf(l) {
+    if (l.fn == null) return "x";
+    for (var i = 0; i < TIERS.length; i++) if (l.fn >= TIERS[i][2] && l.fn < TIERS[i][3]) return TIERS[i][0];
+    return "x";
+  }
+  function folText(l) {
+    if (l.fn == null) return l.fol || "";
+    return (l.fn >= 1000 ? Math.floor(l.fn / 100) / 10 + " ألف" : l.fn) + " متابع"; // round down: matches the tiers
+  }
+  function secOf(k) { return SECTIONS.filter(function (s) { return s.k === k; })[0]; }
+  function pool(sec, c) {
+    var s = secOf(sec);
+    return LEADS.filter(function (l) { return (!s || s.cats.indexOf(l.cat) > -1) && (!c || c === "all" || l.cat === c); });
+  }
+  function secLabel(sec, c) {
+    var s = secOf(sec);
+    if (!s) return "كل حاجة";
+    return c && c !== "all" ? t("cat_" + c) : s.name;
+  }
+  function match(l, f, skip) { // skip = the dimension being counted
+    var done = isSent(l.id);
+    if (skip !== "st" && (f.st === "todo" ? done : f.st === "done" ? !done : f.st === "rep" ? !has("r", l.id) : false)) return false;
+    if (skip !== "country" && f.country !== "all" && country(l) !== f.country) return false;
+    if (skip !== "tier" && f.tier !== "all" && tierOf(l) !== f.tier) return false;
+    if (skip !== "sc" && f.sc !== "all" && l.score !== f.sc) return false;
+    if (skip !== "city" && f.city !== "all" && cityOf(l) !== f.city) return false;
+    var q = f.q.trim().toLowerCase();
+    return !q || l.name.toLowerCase().indexOf(q) > -1 || String(l.phone || "").replace(/\s/g, "").indexOf(q) > -1;
+  }
+  function sortRows(rows, by) {
+    if (by === "score") rows.sort(function (a, b) { return (RANK[a.score] - RANK[b.score]) || (a.id - b.id); });
+    if (by === "fhi") rows.sort(function (a, b) { return (b.fn == null ? -1 : b.fn) - (a.fn == null ? -1 : a.fn); });
+    if (by === "flo") rows.sort(function (a, b) { return (a.fn == null ? 1e12 : a.fn) - (b.fn == null ? 1e12 : b.fn); });
+    return rows;
+  }
+  function filtered() { return sortRows(pool(NAV.sec, NAV.cat).filter(function (l) { return match(l, F); }), F.sort); }
+
+  var ICONS = {
+    repair: "M14.7 6.3a4 4 0 00-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 005.2-5.4l-2.8 2.8-2.9-.9-.9-2.9z",
+    sites: "M3 5h18v14H3zM3 9h18M6 7h.01M9 7h.01",
+    reels: "M4 4h16v16H4zM10 9l5 3-5 3z",
+    teachers: "M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5",
+    gifts: "M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 6 8 4s4 0 4 3c0-3 3-5 4-3s-1 3-4 3",
+    cafe: "M4 9h13v6a5 5 0 01-5 5H9a5 5 0 01-5-5zM17 11h2a2.5 2.5 0 010 5h-2M8 3v3M12 3v3",
+    realestate: "M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6",
+    showroom: "M4 10l1-6h14l1 6M4 10c0 3 4 3 4 0 0 3 4 3 4 0 0 3 4 3 4 0 0 3 4 3 4 0M5 13v7h14v-7",
+    travel: "M10 13l-7-3 2-2 7 1 5-5c2-2 5 0 3 3l-5 5 1 7-2 2-3-7-4 4v3l-2-3-3-2h3z",
+    gym: "M4 9v6M7 6v12M17 6v12M20 9v6M7 12h10",
+    other: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"
+  };
+  function icon(k) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (ICONS[k] || ICONS.other) + '"/></svg>';
+  }
+  function pct(n, of) { return of && n ? Math.max(6, Math.min(100, Math.round(n / of * 100))) : 0; }
+  function tile(go, key, name, list, i) {
+    var attrs = ' data-c="' + key + '" style="--i:' + i + ";";
+    if (!list.length) return '<div class="sq soon"' + attrs + '">' + icon(key) + "<span>" + esc(name) + "</span><b>قريباً</b></div>";
+    var s = stats(list);
+    return '<button class="sq"' + attrs + "--p:" + pct(s.sent, s.total) + '%" data-go="' + go + '">' + icon(key) + "<span>" + esc(name) + "</span><b>" + s.rem +
+      "</b><small>لسه من " + s.total + (s.today ? " · النهارده " + s.today : "") + "</small></button>";
+  }
+  function todayStrip() { // today's count per sender; opens "حساباتي"
+    var n = todayCounts(), total = 0;
+    for (var k in n) total += n[k];
+    return '<button class="today" data-view="acc"><div class="today-top"><b>' + total + '</b><span>رسالة النهارده من السبعة</span></div><div class="meter">' +
+      ACC_KEYS.map(function (k) {
+        return '<i class="' + (isWa(k) ? "wa" : "fb") + '" style="--p:' + pct(n[k] || 0, CAP) + '%" title="' + esc(account(k).name) + '"><em>' + (n[k] || (isWa(k) ? "☎" : "f")) + "</em></i>";
+      }).join("") + "</div></button>";
+  }
+  var homeShown = null; // the deal-in animation plays only when the screen changes, not on every re-render
+  function renderHome() {
+    var s = secOf(NAV.sec), h, key = NAV.sec || "home";
+    if (!s) {
+      h = todayStrip() + '<div class="sqs main">' + SECTIONS.map(function (x, i) {
+        return tile(x.k + (x.cats.length === 1 ? "|all" : "|"), x.k, x.name, pool(x.k), i + 1);
+      }).join("") + "</div>" + '<button class="all-btn" data-go="all|all">دوّر في كل الليدز (' + LEADS.length + ")</button>";
+    } else {
+      h = '<div class="crumb"><button data-back="1">→ رجوع</button><h2>' + esc(s.name) + '</h2></div><div class="sqs">' +
+        s.cats.filter(function (c) { return CAT_LIST.indexOf(c) > -1; }).map(function (c, i) { return tile(s.k + "|" + c, c, t("cat_" + c), pool(s.k, c), i); }).join("") +
+        "</div>" + '<button class="all-btn" data-go="' + s.k + '|all">كل اللي في ' + esc(s.name) + " (" + pool(s.k).length + ")</button>";
+    }
+    $("home").classList.toggle("enter", homeShown !== key);
+    homeShown = key;
+    $("home").innerHTML = h;
+  }
+
+  function chipRow(title, dim, options) {
+    var base = pool(NAV.sec, NAV.cat).filter(function (l) { return match(l, F, dim); });
+    var keyOf = dim === "country" ? country : dim === "tier" ? tierOf : function (l) { return l.score; };
+    var n = {};
+    base.forEach(function (l) { n[keyOf(l)] = (n[keyOf(l)] || 0) + 1; });
+    var live = options.filter(function (o) { return n[o[0]] || F[dim] === o[0]; });
+    if (live.length < 2 && F[dim] === "all") return "";
+    return '<p class="fl">' + title + '</p><div class="fchips">' + [["all", "الكل"]].concat(live).map(function (o) {
+      return '<button class="' + (F[dim] === o[0] ? "on" : "") + '" data-f="' + dim + ":" + o[0] + '">' + esc(o[1]) + "<b>" + (o[0] === "all" ? base.length : n[o[0]] || 0) + "</b></button>";
+    }).join("") + "</div>";
+  }
+  function selectRow(dim, options) {
+    return '<select data-sel="' + dim + '">' + options.map(function (o) {
+      return '<option value="' + esc(o[0]) + '"' + (F[dim] === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>";
+    }).join("") + "</select>";
+  }
+  function activeCount() { return ["country", "tier", "sc", "city"].filter(function (d) { return F[d] !== "all"; }).length + (F.sort !== "def" ? 1 : 0); }
+  function renderFilters(total) {
+    var n = activeCount(), todo = batchRows(NAV.sec, NAV.cat, F).length;
+    $("crumb").innerHTML = '<button data-back="1">→ رجوع</button><h2>' + esc(secLabel(NAV.sec, NAV.cat)) + "</h2>";
+    $("seg").innerHTML = [["todo", t("filter_todo")], ["done", t("filter_done")], ["rep", "ردّوا"], ["all", t("filter_all")]].map(function (o) {
+      return '<button class="' + (o[0] === F.st ? "on" : "") + '" data-f="st:' + o[0] + '">' + esc(o[1]) + "</button>";
     }).join("");
-    $("seg").innerHTML = ["todo", "done", "all"].map(function (k) {
-      return '<button class="' + (k === flt ? "on" : "") + '" data-flt="' + k + '">' + esc(t("filter_" + k)) + "</button>";
-    }).join("");
-    if ($("seg2")) $("seg2").innerHTML = ["all", "strong", "medium", "weak"].map(function (k) {
-      return '<button class="' + (k === sc ? "on" : "") + '" data-sc="' + k + '">' + esc(t("score_" + k)) + "</button>";
-    }).join("");
+    var h = '<div class="fhead"><button data-fx="panel" class="' + (panel || n ? "on" : "") + '">فلترة' + (n ? " (" + n + ")" : "") + (panel ? " ▲" : " ▼") + "</button>" +
+      (n || F.q ? '<button data-fx="clear">امسح</button>' : "") + "<span>" + total + " نتيجة</span></div>";
+    if (panel) {
+      var cityBase = pool(NAV.sec, NAV.cat).filter(function (l) { return match(l, F, "city"); }), cn = {};
+      cityBase.forEach(function (l) { var c = cityOf(l); if (c) cn[c] = (cn[c] || 0) + 1; });
+      var cities = Object.keys(cn).sort(function (a, b) { return cn[b] - cn[a]; }).map(function (c) { return [c, c + " (" + cn[c] + ")"]; });
+      if (F.city !== "all" && !cn[F.city]) cities.unshift([F.city, F.city + " (0)"]);
+      h += '<div class="fpanel">' + chipRow("البلد", "country", COUNTRIES) + chipRow("المتابعين", "tier", TIERS) +
+        chipRow("التقييم", "sc", ["strong", "medium", "weak"].map(function (k) { return [k, t("score_" + k)]; })) +
+        '<p class="fl">المدينة والترتيب</p><div class="fsel">' + selectRow("city", [["all", "كل المدن"]].concat(cities)) + selectRow("sort", SORTS) + "</div></div>";
+    }
+    if (todo) h += '<button class="mkbatch" data-fx="batch">ابعت دفعة من دول (' + Math.min(todo, 50) + ")</button>";
+    $("fbar").innerHTML = h;
   }
 
   var noteIcon = '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>';
-
-  function filtered() {
-    return LEADS.filter(function (l) {
-      if (cat !== "all" && l.cat !== cat) return false;
-      if (sc !== "all" && l.score !== sc) return false;
-      var done = isSent(l.id);
-      return flt === "all" || (flt === "done" ? done : !done);
-    });
-  }
 
   function extraHtml(l) {
     var h = "";
@@ -89,15 +214,14 @@
 
   function cardHtml(l, i) {
     var done = isSent(l.id), note = noteOf(l.id), wa = waLink(l);
-    var meta = [t("cat_" + l.cat), l.city, t(l.type === "w" ? "type_w" : "type_p")];
-    if (l.ksa) meta.push(t("tag_ksa"));
-    if (l.uae) meta.push(t("tag_uae"));
-    if (l.score) meta.push(t("score_" + l.score));
-    meta = meta.filter(Boolean);
+    function tag(x, cls) { return x ? "<em" + (cls ? ' class="' + cls + '"' : "") + ">" + esc(x) + "</em>" : ""; }
+    var tags = tag(NAV.cat === "all" ? t("cat_" + l.cat) : "") + tag(l.score ? t("score_" + l.score) : "", "s-" + l.score) +
+      tag(folText(l)) + tag(shownCity(l)) + tag(l.ksa ? t("tag_ksa") : "") + tag(l.uae ? t("tag_uae") : "") +
+      tag(t(l.type === "w" ? "type_w" : "type_p")) + tag(done && S.s[l.id][2] ? "من " + accName(S.s[l.id][2]) : "", "by");
     var fbLabel = l.fb.indexOf("/search/") > -1 ? t("btn_facebook_search") : t("btn_facebook");
-    return '<article class="card' + (done ? " done" : "") + '" data-id="' + l.id + '" style="animation-delay:' + Math.min(i, 8) * 40 + 'ms">' +
-      '<div class="row"><div><h3>' + esc(l.name) + "</h3><small>" + esc(meta.join(" · ")) + "</small>" +
-      (l.phone ? '<br><span class="phone">' + esc(l.phone) + "</span>" : "") +
+    return '<article class="card' + (done ? " done" : "") + '" data-id="' + l.id + '" data-c="' + l.cat + '" style="animation-delay:' + Math.min(i, 8) * 40 + 'ms">' +
+      '<div class="row"><div><h3>' + esc(l.name) + '</h3><div class="tags">' + tags + "</div>" +
+      (l.phone ? '<span class="phone">' + esc(l.phone) + "</span>" : "") +
       (l.ph2 ? ' <span class="phone">' + esc(l.ph2) + "</span>" : "") + extraHtml(l) + "</div>" +
       '<button class="note-btn' + (note ? " has" : "") + '" data-act="note">' + noteIcon + "</button></div>" +
       '<div class="acts"><a class="btn fb" href="' + esc(l.fb) + '" target="_blank" rel="noopener">' + esc(fbLabel) + "</a>" +
@@ -111,7 +235,17 @@
   }
 
   function renderList() {
+    var browse = !!(NAV.sec && NAV.cat);
+    $("home").hidden = browse; $("browse").hidden = !browse;
+    if (!browse) return renderHome();
+    homeShown = null;
+    $("browse").dataset.c = NAV.cat === "all" ? NAV.sec : NAV.cat;
+    if ($("q").value !== F.q) $("q").value = F.q;
+    renderRows();
+  }
+  function renderRows() {
     var rows = filtered();
+    renderFilters(rows.length);
     if (!rows.length) { $("list").innerHTML = '<div class="empty">' + esc(t("empty")) + "</div>"; return; }
     $("list").innerHTML = rows.slice(0, shown).map(cardHtml).join("") + moreHtml(rows.length - shown);
   }
@@ -158,14 +292,23 @@
     $("v-list").hidden = v !== "list";
     $("v-stats").hidden = v !== "stats";
     $("v-batch").hidden = v !== "batch";
+    $("v-acc").hidden = v !== "acc";
+    $("sheet").hidden = true;
     document.querySelectorAll("nav button").forEach(function (b) { b.classList.toggle("on", b.dataset.view === v); });
     if (v === "stats") renderStats();
     if (v === "batch") renderBatch();
+    if (v === "acc") { ACC.open = ""; renderAcc(); }
+    if (v === "list") { homeShown = null; renderAll(); }
     window.scrollTo(0, 0);
   }
 
-  function renderAll() { renderChips(); renderList(); renderBar(); }
-  function refresh() { renderAll(); if (statsVisible()) renderStats(); if (!$("v-batch").hidden) renderBatch(); }
+  function renderAll() { renderList(); renderBar(); }
+  function goTo(sec, c) {
+    NAV = { sec: sec, cat: c }; F = blankF(); panel = false; shown = PAGE;
+    try { history.pushState(NAV, ""); } catch (e) {}
+    renderList(); window.scrollTo(0, 0);
+  }
+  function refresh() { renderAll(); if (statsVisible()) renderStats(); if (!$("v-batch").hidden) renderBatch(); if (!$("v-acc").hidden) renderAcc(); }
 
   // ---- report to WhatsApp ----
   function reportText() {
@@ -179,7 +322,7 @@
     });
     var by = {};
     LEADS.forEach(function (l) {
-      if (isSent(l.id) && sentAt(l.id) >= sod) { var w = S.s[l.id][2] || "؟"; by[w] = (by[w] || 0) + 1; }
+      if (isSent(l.id) && sentAt(l.id) >= sod) { var w = accName(S.s[l.id][2]) || "؟"; by[w] = (by[w] || 0) + 1; }
     });
     var keys = Object.keys(by);
     if (keys.length) L.push(t("stat_today") + ": " + keys.map(function (k) { return k + " " + by[k]; }).join("، "));
@@ -214,12 +357,129 @@
       persist(); try { localStorage.removeItem(p[0]); } catch (e) {}
     });
   })();
-  function senders() { return (S.c.snd && S.c.snd[0]) || lsGet("snd", ["فيس 1", "فيس 2", "فيس 3", "فيس 4", "فيس 5", "واتس 1", "واتس 2", "واتس 3"]); }
-  function curSender() { var s = senders(), c = lsGet("snd_cur", s[0]); return s.indexOf(c) > -1 ? c : s[0]; }
-  function sentToday(name) {
-    var sod = startOfDay(), n = 0;
-    for (var id in S.s) { var r = S.s[id]; if (r && r[0] === 1 && r[1] >= sod && r[2] === name) n++; }
+  // ---- the seven senders: 5 Facebook accounts + 2 phone numbers. Names only, never passwords ----
+  var ACC_KEYS = ["fb1", "fb2", "fb3", "fb4", "fb5", "wa1", "wa2"], KIND = { 1: "رسالة أولى", 2: "رسالة 2", 3: "متابعة" };
+  function isWa(k) { return k.charAt(0) === "w"; }
+  function oldNames() { return (S.c.snd && S.c.snd[0]) || lsGet("snd", []); } // names typed in v1.3/v1.4
+  function account(k) {
+    var saved = ((S.c.acc && S.c.acc[0]) || {})[k] || {};
+    return { k: k, name: saved.name || oldNames()[ACC_KEYS.indexOf(k)] || (isWa(k) ? "رقم " : "فيس ") + k.slice(2), num: saved.num || "" };
+  }
+  function accKey(v) { // value stored in a send record -> account key, or "" if unknown
+    if (!v) return "";
+    if (ACC_KEYS.indexOf(v) > -1) return v;
+    var m = /^(فيس|واتس) (\d)$/.exec(v);
+    if (m) { var k = (m[1] === "فيس" ? "fb" : "wa") + m[2]; return ACC_KEYS.indexOf(k) > -1 ? k : ""; }
+    return ACC_KEYS[oldNames().indexOf(v)] || "";
+  }
+  function accName(v) { var k = accKey(v); return k ? account(k).name : (v || ""); }
+  function curSender() { return accKey(lsGet("snd_cur", "fb1")) || "fb1"; }
+  function allSends() {
+    var out = [];
+    [["s", 1], ["m", 2], ["f", 3]].forEach(function (p) {
+      for (var id in S[p[0]]) { var r = S[p[0]][id]; if (r && r[0] === 1) out.push({ id: +id, ts: r[1], kind: p[1], k: accKey(r[2]) }); }
+    });
+    return out;
+  }
+  function todayCounts() {
+    var sod = startOfDay(), n = {};
+    allSends().forEach(function (x) { if (x.ts >= sod) n[x.k] = (n[x.k] || 0) + 1; });
     return n;
+  }
+  function sentToday(k) { return todayCounts()[k] || 0; }
+  function senderGrid(attr) {
+    var cur = curSender(), n = todayCounts();
+    return '<div class="snd">' + ACC_KEYS.map(function (k) {
+      var count = n[k] || 0;
+      return "<button " + attr + '="' + k + '" class="' + (isWa(k) ? "wa" : "fb") + (k === cur ? " on" : "") + (count >= CAP ? " over" : "") + '" style="--p:' + pct(count, CAP) + '%"><i>' +
+        (isWa(k) ? "☎" : "f") + "</i><span>" + esc(account(k).name) + "</span><b>" + count + "/" + CAP + "</b></button>";
+    }).join("") + "</div>";
+  }
+  function sendButtons(l, k) {
+    var a = account(k), h;
+    if (!isWa(k)) h = '<div class="bt-acts"><button data-bt="fb">' + (l.fb.indexOf("/search/") > -1 ? "فيس (بحث): انسخ وافتح" : "فيس: انسخ وافتح") + "</button></div>";
+    else if (l.phone) h = '<div class="bt-acts"><button data-bt="wa">واتساب: افتح والرسالة مكتوبة</button></div>';
+    else h = '<p class="bt-warn">المحل ده مالوش رقم. اختار حساب فيس.</p>';
+    return '<p class="bt-cap">تأكد إنك فاتح: <b>' + esc(a.name) + (a.num ? " (" + esc(a.num) + ")" : "") + "</b></p>" + h;
+  }
+  function okToSend(l, k, first) {
+    if (isWa(k) && !l.phone) { window.alert("المحل ده مالوش رقم. اختار حساب فيس."); return false; }
+    if (sentToday(k) >= CAP && !window.confirm("وصلت " + CAP + " النهارده من " + account(k).name + ". تكمل؟")) return false;
+    var orig = first ? "" : accKey((S.s[l.id] || [])[2]);
+    return !orig || orig === k || window.confirm("أول رسالة للمحل ده اتبعتت من " + account(orig).name + ". تسجّل دي من " + account(k).name + "؟");
+  }
+  // sheet: "which account did you send from?" (list view)
+  var sheetId = 0;
+  function openSheet(id) {
+    sheetId = id;
+    $("sheet").innerHTML = '<div class="sheet-box"><h3>بعتّ لـ ' + esc(byId(id).name) + " من أنهي؟</h3>" + senderGrid('data-sheet="pick" data-k') +
+      '<button class="sheet-x" data-sheet="x">إلغاء</button></div>';
+    $("sheet").hidden = false;
+  }
+  function sheetClick(el) {
+    if (el.dataset.sheet === "pick") {
+      var k = el.dataset.k;
+      if (!okToSend(byId(sheetId), k, true)) return;
+      lsSet("snd_cur", k);
+      S.s[sheetId] = [1, Date.now(), k, "", getWho()]; persist(); Sync.touch(); renderAll();
+      toast("اتسجّلت من " + account(k).name + " ✓");
+    }
+    $("sheet").hidden = true;
+  }
+  // ---- "حساباتي": what each of the seven sent, and to whom ----
+  var ACC = { open: "", n: 100 };
+  function renderAcc() {
+    var all = allSends().filter(function (x) { return byId(x.id); }), sod = startOfDay(), sow = startOfWeek(), h = "";
+    function of(k) { return all.filter(function (x) { return x.k === (k === "?" ? "" : k); }).sort(function (a, b) { return b.ts - a.ts; }); }
+    function nums(list) {
+      return {
+        today: list.filter(function (x) { return x.ts >= sod; }).length,
+        week: list.filter(function (x) { return x.ts >= sow; }).length,
+        total: list.length,
+        rep: list.filter(function (x) { return x.kind === 1 && has("r", x.id); }).length
+      };
+    }
+    if (!ACC.open) {
+      h = "<h2>حساباتي</h2><div class=\"acc-grid\">" + ACC_KEYS.map(function (k) {
+        var a = account(k), n = nums(of(k));
+        return '<button class="acc-card ' + (isWa(k) ? "wa" : "fb") + '" data-acc="' + k + '" style="--p:' + pct(n.today, CAP) + "%;animation-delay:" + ACC_KEYS.indexOf(k) * 35 + 'ms"><i>' + (isWa(k) ? "☎" : "f") + "</i><span>" + esc(a.name) + "</span>" +
+          (a.num ? "<small>" + esc(a.num) + "</small>" : "") + "<b>" + n.today + "<em>من " + CAP + " النهارده</em></b>" +
+          "<small>الأسبوع " + n.week + " · الكل " + n.total + " · ردّوا " + n.rep + "</small></button>";
+      }).join("") + "</div>";
+      var un = of("?").length;
+      if (un) h += '<button class="acc-un" data-acc="?">رسايل من غير حساب محدد: ' + un + "</button>";
+      h += '<p class="bt-cap">دوس على أي مربع تشوف بعت لمين، وتغيّر اسمه. أسماء بس، متكتبش أي باسورد.</p>';
+    } else {
+      var k = ACC.open, list = of(k), n2 = nums(list);
+      h = '<button class="acc-back" data-acc="back">→ رجوع</button><h2>' + esc(k === "?" ? "من غير حساب محدد" : account(k).name) + "</h2>";
+      if (k !== "?") {
+        h += '<div class="acc-edit"><label>الاسم<input id="acc-name" autocomplete="off" value="' + esc(account(k).name) + '"></label>' +
+          (isWa(k) ? '<label>رقم التليفون<input id="acc-num" type="tel" inputmode="tel" autocomplete="off" value="' + esc(account(k).num) + '"></label>' : "") +
+          '<button data-acc="save">حفظ</button></div>';
+      }
+      h += '<p class="bt-cap">النهارده ' + n2.today + " · الأسبوع " + n2.week + " · الكل " + n2.total + " · ردّوا " + n2.rep + "</p>";
+      h += list.slice(0, ACC.n).map(function (x) {
+        var l = byId(x.id);
+        return '<div class="bt-row"><span><a href="' + esc(l.fb) + '" target="_blank" rel="noopener">' + esc(l.name.slice(0, 34)) + "</a><br><small>" +
+          esc(KIND[x.kind] + " · " + new Date(x.ts).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })) + "</small></span>" +
+          (has("r", x.id) ? '<small class="acc-rep">ردّ ✓</small>' : "") + "</div>";
+      }).join("") || '<p class="bt-cap">لسه ما اتبعتش حاجة من هنا.</p>';
+      if (list.length > ACC.n) h += '<button class="acc-un" data-acc="more">المزيد (' + (list.length - ACC.n) + ")</button>";
+    }
+    $("acc").innerHTML = h;
+  }
+  function accClick(el) {
+    var v = el.dataset.acc;
+    if (v === "back") ACC.open = "";
+    else if (v === "more") ACC.n += 100;
+    else if (v === "save") {
+      var all = {}, old = (S.c.acc && S.c.acc[0]) || {}, key;
+      for (key in old) all[key] = old[key];
+      all[ACC.open] = { name: $("acc-name").value.trim(), num: $("acc-num") ? $("acc-num").value.trim() : "" };
+      S.c.acc = [all, Date.now()]; persist(); Sync.touch();
+      ACC.open = "";
+    } else { ACC.open = v; ACC.n = 100; }
+    renderAcc(); window.scrollTo(0, 0);
   }
   function pick(arr, id) { return arr[id % arr.length]; }
   function bankKey(l, step) {
@@ -233,35 +493,48 @@
     return e != null ? e : pick(window.MSGS[bankKey(l, step)], l.id).replace(/\{name\}/g, l.name);
   }
   var RANK = { strong: 0, medium: 1, weak: 2 };
-  function newBatch() {
-    var q = LEADS.filter(function (l) { return !isSent(l.id) && l.score !== "weak"; })
-      .sort(function (a, b) { return (RANK[a.score] - RANK[b.score]) || (a.id - b.id); })
-      .slice(0, 50).map(function (l) { return l.id; });
+  function batchRows(sec, c, f) { // unsent leads of a choice; weak ones only if asked for
+    var rows = pool(sec, c).filter(function (l) { return !isSent(l.id) && (f.sc !== "all" || l.score !== "weak") && match(l, f, "st"); });
+    return sortRows(rows, f.sort === "def" ? "score" : f.sort);
+  }
+  function batchSpec() { return lsGet("bt_spec", null) || { sec: "all", cat: "all", f: blankF() }; }
+  function specLabel(s) {
+    var f = s.f, parts = [secLabel(s.sec, s.cat)];
+    if (f.country !== "all") parts.push(COUNTRIES.filter(function (o) { return o[0] === f.country; })[0][1]);
+    if (f.tier !== "all") parts.push(TIERS.filter(function (o) { return o[0] === f.tier; })[0][1] + " متابع");
+    if (f.sc !== "all") parts.push(t("score_" + f.sc));
+    if (f.city !== "all") parts.push(f.city);
+    if (f.q) parts.push("بحث: " + f.q);
+    return parts.join(" · ");
+  }
+  function newBatch(spec) {
+    if (spec) lsSet("bt_spec", spec); else spec = batchSpec();
+    var q = batchRows(spec.sec, spec.cat, spec.f).slice(0, 50).map(function (l) { return l.id; });
     lsSet("bt_q", q); return q;
   }
   function byId(id) { for (var i = 0; i < LEADS.length; i++) if (LEADS[i].id === id) return LEADS[i]; }
   function renderBatch() {
-    var cur = curSender(), n = sentToday(cur), over = n >= CAP;
-    var h = '<div class="bt-top"><select data-btsel="1">' + senders().map(function (s) {
-      return "<option" + (s === cur ? " selected" : "") + ">" + esc(s) + "</option>"; }).join("") + "</select>" +
-      '<button data-bt="rename">تعديل الأسماء</button></div>' +
-      '<p class="bt-cap">اليوم من <b>' + esc(cur) + '</b>: <b class="' + (over ? "over" : "") + '">' + n + "/" + CAP + "</b>" + (over ? " — وصلت الحد، بدّل الحساب" : "") + "</p>" +
+    var cur = curSender();
+    var h = '<p class="bt-cap">هبعت من:</p>' + senderGrid('data-bt="snd" data-k') +
       '<div class="bt-top"><button data-bt="m1" class="' + (BT.mode === 1 ? "on" : "") + '">رسالة 1 (جدد)</button>' +
       '<button data-bt="m2" class="' + (BT.mode === 2 ? "on" : "") + '">رسالة 2 (ردّوا)</button>' +
       '<button data-bt="m3" class="' + (BT.mode === 3 ? "on" : "") + '">متابعة (' + dueFollow().length + ")</button></div>";
     if (BT.mode === 1) {
-      var q = lsGet("bt_q", null) || newBatch();
+      var q = lsGet("bt_q", null) || newBatch(), spec = batchSpec();
+      h += '<p class="bt-cap">الدفعة من: <b>' + esc(specLabel(spec)) + '</b></p><div class="fchips">' +
+        [{ k: "all", name: "كل حاجة" }].concat(SECTIONS).filter(function (s) { return pool(s.k).length; }).map(function (s) {
+          return '<button class="' + (spec.sec === s.k ? "on" : "") + '" data-bt="scope" data-k="' + s.k + '">' + esc(s.name) + "</button>";
+        }).join("") + "</div>";
       q = q.filter(function (id) { return !isSent(id); });
       lsSet("bt_q", q);
-      if (!q.length) h += '<div class="bt-card"><p>الدفعة خلصت 🎉</p><div class="bt-acts"><button data-bt="newb">ابدأ دفعة 50 جديدة</button></div></div>';
+      if (!q.length) h += '<div class="bt-card"><p>' + (batchRows(spec.sec, spec.cat, spec.f).length ? "الدفعة خلصت 🎉" : "مفيش حد لسه ما اتبعتلوش في الاختيار ده.") + "</p>" +
+        '<div class="bt-acts"><button data-bt="newb">ابدأ دفعة 50 جديدة</button></div></div>';
       else {
-        var l = byId(q[0]), fbS = l.fb.indexOf("/search/") > -1;
+        var l = byId(q[0]), blocked = isWa(cur) && !l.phone;
         h += '<p class="bt-cap">باقي في الدفعة: ' + q.length + "</p>" +
-          '<div class="bt-card" data-id="' + l.id + '"><h3>' + esc(l.name) + "</h3><small>" + esc([t("cat_" + l.cat), l.city, l.score ? t("score_" + l.score) : ""].filter(Boolean).join(" · ")) + "</small>" +
-          '<textarea id="bt-msg">' + esc(msgFor(l, 1)) + "</textarea>" +
-          '<div class="bt-acts"><button data-bt="fb">' + (fbS ? "فيس (بحث): انسخ وافتح" : "فيس: انسخ وافتح") + "</button>" +
-          (l.phone ? '<button data-bt="wa">واتس</button>' : "") + "</div>" +
-          '<div class="bt-acts" style="margin-top:8px"><button class="ok" data-bt="sent">اتبعتت ✓ التالي</button><button class="sec" data-bt="skip">تخطي</button></div></div>';
+          '<div class="bt-card" data-c="' + l.cat + '" data-id="' + l.id + '"><h3>' + esc(l.name) + "</h3><small>" + esc([t("cat_" + l.cat), shownCity(l), folText(l), l.score ? t("score_" + l.score) : ""].filter(Boolean).join(" · ")) + "</small>" +
+          '<textarea id="bt-msg">' + esc(msgFor(l, 1)) + "</textarea>" + sendButtons(l, cur) +
+          '<div class="bt-acts" style="margin-top:8px"><button class="ok" data-bt="sent"' + (blocked ? " disabled" : "") + ">اتبعتت من " + esc(account(cur).name) + ' ✓</button><button class="sec" data-bt="skip">تخطي</button></div></div>';
       }
     } else if (BT.mode === 2) {
       var ready = LEADS.filter(function (l) { return has("r", l.id) && !has("m", l.id); });
@@ -277,14 +550,27 @@
       if (!due.length) h += '<p class="bt-cap">مفيش حد محتاج متابعة النهارده.</p>';
     }
     $("bt").innerHTML = h;
+    if (BT.just) { // just logged a send
+      var sq = $("bt").querySelector('.snd [data-k="' + BT.just + '"]'), card = $("bt").querySelector(".bt-card");
+      if (sq) sq.classList.add("bump");
+      if (card) card.classList.add("next");
+      BT.just = "";
+    }
   }
-  function who(l) { var r = S.s[l.id] || []; return [r[2], r[4]].filter(Boolean).join(" · "); }
+  var toastTimer = 0;
+  function toast(msg) {
+    var el = $("toast");
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 1600);
+  }
+  function who(l) { var r = S.s[l.id] || []; return [accName(r[2]), r[4]].filter(Boolean).join(" · "); }
   function stepCard(l, step) {
     var d = Math.floor((Date.now() - sentAt(l.id)) / 864e5);
-    return '<div class="bt-card" data-id="' + l.id + '" data-step="' + step + '"><h3>' + esc(l.name) + "</h3><small>" + esc(who(l)) + (step === 3 ? " · من " + d + " يوم" : "") + "</small>" +
+    return '<div class="bt-card" data-c="' + l.cat + '" data-id="' + l.id + '" data-step="' + step + '"><h3>' + esc(l.name) + "</h3><small>" + esc(who(l)) + (step === 3 ? " · من " + d + " يوم" : "") + "</small>" +
       "<textarea>" + esc(msgFor(l, step)) + "</textarea>" +
-      '<div class="bt-acts"><button data-bt="fb2">فيس: انسخ وافتح</button>' + (l.phone ? '<button data-bt="wa2">واتس</button>' : "") +
-      '</div><div class="bt-acts" style="margin-top:8px"><button class="ok" data-bt="' + (step === 2 ? "sent2" : "sentf") + '">اتبعتت ✓</button>' +
+      sendButtons(l, curSender()) +
+      '<div class="bt-acts" style="margin-top:8px"><button class="ok" data-bt="' + (step === 2 ? "sent2" : "sentf") + '">اتبعتت من ' + esc(account(curSender()).name) + " ✓</button>" +
       (step === 3 ? '<button class="sec" data-bt="replied">رد عليا</button>' : "") + "</div></div>";
   }
   function waitRows() {
@@ -318,7 +604,7 @@
     var total = sent.filter(function (l) { return has("r", l.id); }).length;
     $("rates").innerHTML = "<h2>إيه اللي بيجيب رد</h2><p class=\"bt-cap\">ردّ " + total + " من " + sent.length + ". النسب دقيقة بس لو بتسجّل كل رد.</p>" +
       table("حسب النوع", function (l) { return l.cat; }, function (k) { return t("cat_" + k); }) +
-      table("حسب الحساب", function (l) { return S.s[l.id][3] ? S.s[l.id][2] : ""; }, function (k) { return k; }) +
+      table("حسب الحساب", function (l) { return accKey(S.s[l.id][2]); }, accName) +
       table("حسب الرسالة الأولى", function (l) { return S.s[l.id][3] || ""; }, function (k) {
         var p = k.split(":"), m = (window.MSGS[p[0]] || [])[+p[1]] || k;
         return (p[0] === "m1_repair" ? "صيانة: " : "") + m.replace(/\s+/g, " ").slice(0, 40) + "…";
@@ -335,23 +621,21 @@
     var ta = box && box.querySelector("textarea"), txt = ta ? ta.value : "";
     if (a === "m1" || a === "m2") { BT.mode = a === "m1" ? 1 : 2; return renderBatch(); }
     if (a === "newb") { newBatch(); return renderBatch(); }
-    if (a === "rename") {
-      var v = window.prompt("أسماء الحسابات، مفصولة بفاصلة", senders().join("،"));
-      if (v) { var arr = v.split(/[,،]/).map(function (x) { return x.trim(); }).filter(Boolean); if (arr.length) { S.c.snd = [arr, Date.now()]; persist(); Sync.touch(); lsSet("snd_cur", arr[0]); } }
-      return renderBatch();
-    }
-    if (a === "fb" || a === "fb2") { copyText(txt); window.open(l.fb, "_blank", "noopener"); el.textContent = "اتنسخت ✓ الزق في الماسنجر"; return; }
-    if (a === "wa" || a === "wa2") { window.open("https://wa.me/" + waNumber(l.phone) + "?text=" + encodeURIComponent(txt), "_blank", "noopener"); return; }
-    if (a === "sent") {
+    if (a === "scope") { newBatch({ sec: el.dataset.k, cat: "all", f: blankF() }); return renderBatch(); }
+    if (a === "snd") { lsSet("snd_cur", el.dataset.k); return renderBatch(); }
+    if (a === "fb") { copyText(txt); window.open(l.fb, "_blank", "noopener"); el.textContent = "اتنسخت ✓ الزق في الماسنجر"; return; }
+    if (a === "wa") { window.open("https://wa.me/" + waNumber(l.phone) + "?text=" + encodeURIComponent(txt), "_blank", "noopener"); return; }
+    if (a === "sent" || a === "sent2" || a === "sentf") {
       var cur = curSender();
-      if (sentToday(cur) >= CAP && !window.confirm("وصلت " + CAP + " النهارده من " + cur + ". تكمل؟")) return;
-      S.s[id] = [1, Date.now(), cur, variantOf(l), getWho()]; persist(); Sync.touch(); renderBar();
+      if (!okToSend(l, cur, a === "sent")) return;
+      if (a === "sent") S.s[id] = [1, Date.now(), cur, variantOf(l), getWho()];
+      else S[a === "sent2" ? "m" : "f"][id] = [1, Date.now(), cur, getWho()];
+      persist(); Sync.touch(); renderBar();
+      BT.just = cur; toast("اتسجّلت من " + account(cur).name + " ✓");
       return renderBatch();
     }
     if (a === "skip") { var q = lsGet("bt_q", []); q.push(q.shift()); lsSet("bt_q", q); return renderBatch(); }
     if (a === "replied") { flag("r", id); return renderBatch(); }
-    if (a === "sent2") { flag("m", id); return renderBatch(); }
-    if (a === "sentf") { flag("f", id); return renderBatch(); }
   }
   document.addEventListener("input", function (e) {
     var el = e.target;
@@ -359,9 +643,6 @@
     if (el.tagName === "TEXTAREA" && el.closest("#bt")) {
       var box = el.closest("[data-id]"); BT.edits[box.dataset.id + ":" + (box.dataset.step || 1)] = el.value;
     }
-  });
-  document.addEventListener("change", function (e) {
-    if (e.target.dataset && e.target.dataset.btsel) { lsSet("snd_cur", e.target.value); renderBatch(); }
   });
 
   // ---- sync status ----
@@ -378,7 +659,7 @@
     set: function (m) {
       S = m; persist();
       var a = document.activeElement;
-      if (a && (a.tagName === "TEXTAREA" || a.id === "bt-find")) return; // do not steal focus while typing
+      if (a && (a.tagName === "TEXTAREA" || a.tagName === "INPUT")) return; // do not steal focus while typing
       refresh();
     },
     onStatus: setStatus,
@@ -396,10 +677,18 @@
       return;
     }
     if (el.dataset.bt) return btClick(el);
-    if (el.dataset.view) return show(el.dataset.view);
-    if (el.dataset.cat) { cat = el.dataset.cat; shown = PAGE; return renderAll(); }
-    if (el.dataset.sc) { sc = el.dataset.sc; shown = PAGE; return renderAll(); }
-    if (el.dataset.flt) { flt = el.dataset.flt; shown = PAGE; return renderAll(); }
+    if (el.dataset.sheet) return sheetClick(el);
+    if (el.dataset.acc) return accClick(el);
+    if (el.dataset.view) {
+      if (el.dataset.view === "list" && !$("v-list").hidden && NAV.sec) return goTo(null, null); // second tap = home
+      return show(el.dataset.view);
+    }
+    if (el.dataset.go) { var g = el.dataset.go.split("|"); return goTo(g[0], g[1] || null); }
+    if (el.dataset.back) return history.back();
+    if (el.dataset.f) { var p = el.dataset.f.split(":"); F[p[0]] = p[1]; shown = PAGE; return renderRows(); }
+    if (el.dataset.fx === "panel") { panel = !panel; return renderRows(); }
+    if (el.dataset.fx === "clear") { var st = F.st; F = blankF(); F.st = st; $("q").value = ""; shown = PAGE; return renderRows(); }
+    if (el.dataset.fx === "batch") { newBatch({ sec: NAV.sec, cat: NAV.cat, f: F }); BT.mode = 1; return show("batch"); }
     if (el.dataset.act === "more") return appendMore();
     var card = el.closest(".card");
     if (!card) return;
@@ -409,10 +698,10 @@
       ta.hidden = !ta.hidden;
       if (!ta.hidden) ta.focus();
     } else if (el.dataset.act === "mark") {
-      var was = isSent(id);
-      S.s[id] = [was ? 0 : 1, Date.now(), was ? "" : getWho()];
-      persist(); Sync.touch(); renderBar(); renderChips();
-      if (flt === "all") { renderList(); return; }
+      if (!isSent(id)) return openSheet(id);
+      S.s[id] = [0, Date.now(), ""];
+      persist(); Sync.touch(); renderBar();
+      if (F.st !== "done") return renderList();
       card.classList.add("leave");
       setTimeout(renderList, 280);
     }
@@ -425,6 +714,21 @@
       persist(); Sync.touch();
       card.querySelector(".note-btn").classList.toggle("has", !!v.trim());
     }
+  });
+
+  document.addEventListener("input", function (e) {
+    if (e.target.id === "q") { F.q = e.target.value; shown = PAGE; renderRows(); }
+  });
+  document.addEventListener("change", function (e) {
+    var d = e.target.dataset.sel;
+    if (d) { F[d] = e.target.value; shown = PAGE; renderRows(); }
+  });
+  // the phone's back button goes one level up instead of closing the app
+  try { history.replaceState(NAV, ""); } catch (e) {}
+  window.addEventListener("popstate", function (e) {
+    if (document.body.classList.contains("locked")) return;
+    NAV = e.state || { sec: null, cat: null }; F = blankF(); panel = false; shown = PAGE;
+    show("list");
   });
 
   // install button
