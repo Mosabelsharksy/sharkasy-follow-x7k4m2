@@ -566,7 +566,7 @@
     return h + '<div class="bt-card" data-c="' + l.cat + '" data-id="' + l.id + '"><h3>' + esc(l.name) + "</h3><small>" + esc([t("cat_" + l.cat), shownCity(l), folText(l), l.score ? t("score_" + l.score) : ""].filter(Boolean).join(" · ")) + "</small>" +
       (l.vid ? '<p class="x why">' + esc(l.why || "") + "</p>" + vidLink(l) : "") + '<textarea id="bt-msg">' + esc(msgFor(l, 1)) + "</textarea>" +
       (pending ? '<p class="bt-wait">ابعت وارجع، وهتتسجّل لوحدها.</p>' : "") + sendButtons(l, cur) +
-      '<div class="bt-acts two"><button class="sec" data-bt="skip">' + (pending ? "ما اتبعتتش، هات غيره" : "تخطي") + '</button><button class="ok" data-bt="sent">اتبعتت ✓</button></div></div>';
+      '<div class="bt-acts two">' + (pending ? '<button class="sec" data-bt="skip">ما اتبعتتش، هات غيره</button>' : "") + '<button class="ok" data-bt="sent">اتبعتت ✓</button></div></div>';
   }
 
   function renderBatch() {
