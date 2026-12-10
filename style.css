@@ -213,6 +213,24 @@ nav svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:2;stro
 .snd button.bump{animation:bump .45s var(--pop)}
 @keyframes bump{40%{transform:scale(1.14)}}
 
+/* the one send screen */
+.who{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:16px;padding:10px 12px;margin-bottom:8px;background:var(--fb);color:#fff;font:inherit;font-size:17px;text-align:start}
+.who.wa{background:var(--wa)}
+.who i{font-style:normal;font-weight:900;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:#fff;color:var(--ink)}
+.who span{margin-inline-start:auto;font-size:13px}
+.who.bump{animation:bump .45s var(--pop)}
+.sline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:14px;color:var(--muted)}
+.sline b{color:var(--ink);font-size:18px}
+.sline button{border:0;background:var(--card);border-radius:10px;padding:7px 11px;font:inherit;color:var(--ink);font-weight:700}
+.undo{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#d9f2e4;color:#0c5c37;border-radius:12px;padding:6px 10px;margin-bottom:8px;font-size:14px;font-weight:700}
+.undo a{color:inherit}
+.undo button{flex:none;border:0;background:#fff;color:#0c5c37;border-radius:9px;padding:7px 10px;font:inherit;font-weight:700}
+.pg{display:block;text-align:center;text-decoration:none;font-weight:800;padding:11px;margin-top:8px;border-radius:12px;border:2px solid var(--fb);color:var(--fb)}
+.bt-acts.two{margin-top:8px}
+.bt-wait{margin:0 0 8px;font-weight:700;color:var(--done);font-size:14px}
+#v-more .sq{justify-content:flex-end;font-size:18px}
+#v-more .sq>span{max-width:100%}
+
 /* my accounts */
 #acc{padding-bottom:20px}
 .acc-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
@@ -256,7 +274,7 @@ nav svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:2;stro
 /* lock screen */
 #lock{display:none;padding:60px 0 0}
 .locked #lock{display:block}
-.locked #v-list,.locked #v-stats,.locked #v-batch,.locked #v-acc,.locked nav{display:none!important}
+.locked #v-more,.locked #v-list,.locked #v-stats,.locked #v-batch,.locked #v-acc,.locked nav{display:none!important}
 #lock input{width:100%;border:2px solid var(--line);border-radius:14px;padding:14px;font:inherit;font-size:17px;background:var(--card);color:var(--ink);text-align:center;direction:ltr}
 #lock button{width:100%;margin-top:12px;border:0;background:var(--ink);color:#fff;font:inherit;font-size:17px;font-weight:800;padding:14px 0;border-radius:14px;transition:transform .15s}
 #lock button:active{transform:scale(.97)}

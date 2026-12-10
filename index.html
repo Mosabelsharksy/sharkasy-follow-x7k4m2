@@ -20,7 +20,15 @@
 </header>
 
 <main>
-  <section id="v-list">
+  <section id="v-more" hidden>
+    <div class="sqs">
+      <button class="sq" data-c="sites" data-view="list"><span>الأقسام والليدز والفلترة</span></button>
+      <button class="sq" data-c="repair" data-view="acc"><span>حساباتي</span></button>
+      <button class="sq" data-c="teachers" data-view="stats"><span>الإحصائيات</span></button>
+    </div>
+  </section>
+
+  <section id="v-list" hidden>
     <div id="home"></div>
     <div id="browse" hidden>
       <div class="crumb" id="crumb"></div>
@@ -67,21 +75,13 @@
 </main>
 
 <nav>
-  <button data-view="list" class="on">
-    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-    <span data-t="tab_list"></span>
-  </button>
-  <button data-view="batch">
+  <button data-view="batch" class="on">
     <svg viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>
-    <span>دفعة</span>
+    <span>ابعت</span>
   </button>
-  <button data-view="acc">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
-    <span>حساباتي</span>
-  </button>
-  <button data-view="stats">
-    <svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
-    <span data-t="tab_stats"></span>
+  <button data-view="more">
+    <svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+    <span>المزيد</span>
   </button>
 </nav>
 

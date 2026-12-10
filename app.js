@@ -184,7 +184,7 @@
   function renderFilters(total) {
     var n = activeCount(), todo = batchRows(NAV.sec, NAV.cat, F).length;
     $("crumb").innerHTML = '<button data-back="1">→ رجوع</button><h2>' + esc(secLabel(NAV.sec, NAV.cat)) + "</h2>";
-    $("seg").innerHTML = [["todo", t("filter_todo")], ["done", t("filter_done")], ["rep", "ردّوا"], ["all", t("filter_all")]].map(function (o) {
+    $("seg").innerHTML = [["todo", t("filter_todo")], ["done", t("filter_done")], ["all", t("filter_all")]].map(function (o) {
       return '<button class="' + (o[0] === F.st ? "on" : "") + '" data-f="st:' + o[0] + '">' + esc(o[1]) + "</button>";
     }).join("");
     var h = '<div class="fhead"><button data-fx="panel" class="' + (panel || n ? "on" : "") + '">فلترة' + (n ? " (" + n + ")" : "") + (panel ? " ▲" : " ▼") + "</button>" +
@@ -204,12 +204,15 @@
 
   var noteIcon = '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>';
 
+  function vidLink(l) {
+    return l.vid ? '<a class="pg vid" href="' + esc(l.vid) + '" target="_blank" rel="noopener">▶ الفيديو اللي هتشتغل عليه' + (l.vd ? " <bdi>" + esc(l.vd.split("-").reverse().join("/")) + "</bdi>" : "") + "</a>" : "";
+  }
   function extraHtml(l) {
     var h = "";
     if (l.offer) h += '<p class="x offer"><b>' + esc(t("lbl_offer")) + ":</b> " + esc(l.offer) + "</p>";
     if (l.idea) h += '<p class="x idea"><b>' + esc(t("lbl_idea")) + ":</b> " + esc(l.idea) + "</p>";
     if (l.why) h += '<p class="x why">' + esc(l.why) + "</p>";
-    return h;
+    return h + vidLink(l);
   }
 
   function cardHtml(l, i) {
@@ -293,8 +296,10 @@
     $("v-stats").hidden = v !== "stats";
     $("v-batch").hidden = v !== "batch";
     $("v-acc").hidden = v !== "acc";
+    $("v-more").hidden = v !== "more";
+    if (v === "batch") BT.mode = 1;
     $("sheet").hidden = true;
-    document.querySelectorAll("nav button").forEach(function (b) { b.classList.toggle("on", b.dataset.view === v); });
+    document.querySelectorAll("nav button").forEach(function (b) { b.classList.toggle("on", b.dataset.view === (v === "batch" ? v : "more")); });
     if (v === "stats") renderStats();
     if (v === "batch") renderBatch();
     if (v === "acc") { ACC.open = ""; renderAcc(); }
@@ -397,10 +402,10 @@
   }
   function sendButtons(l, k) {
     var a = account(k), h;
-    if (!isWa(k)) h = '<div class="bt-acts"><button data-bt="fb">' + (l.fb.indexOf("/search/") > -1 ? "فيس (بحث): انسخ وافتح" : "فيس: انسخ وافتح") + "</button></div>";
-    else if (l.phone) h = '<div class="bt-acts"><button data-bt="wa">واتساب: افتح والرسالة مكتوبة</button></div>';
+    if (!isWa(k)) h = '<div class="bt-acts"><button data-bt="fb">' + (l.fb.indexOf("/search/") > -1 ? "انسخ وافتح (بحث فيس)" : "انسخ وافتح") + "</button></div>";
+    else if (l.phone) h = '<div class="bt-acts"><button data-bt="wa">واتساب</button></div>';
     else h = '<p class="bt-warn">المحل ده مالوش رقم. اختار حساب فيس.</p>';
-    return '<p class="bt-cap">تأكد إنك فاتح: <b>' + esc(a.name) + (a.num ? " (" + esc(a.num) + ")" : "") + "</b></p>" + h;
+    return h + '<a class="pg" href="' + esc(l.fb) + '" target="_blank" rel="noopener">' + (l.fb.indexOf("/search/") > -1 ? "دوّر عليه في الفيس" : "صفحته على الفيس") + "</a>";
   }
   function okToSend(l, k, first) {
     if (isWa(k) && !l.phone) { window.alert("المحل ده مالوش رقم. اختار حساب فيس."); return false; }
@@ -444,7 +449,7 @@
         var a = account(k), n = nums(of(k));
         return '<button class="acc-card ' + (isWa(k) ? "wa" : "fb") + '" data-acc="' + k + '" style="--p:' + pct(n.today, CAP) + "%;animation-delay:" + ACC_KEYS.indexOf(k) * 35 + 'ms"><i>' + (isWa(k) ? "☎" : "f") + "</i><span>" + esc(a.name) + "</span>" +
           (a.num ? "<small>" + esc(a.num) + "</small>" : "") + "<b>" + n.today + "<em>من " + CAP + " النهارده</em></b>" +
-          "<small>الأسبوع " + n.week + " · الكل " + n.total + " · ردّوا " + n.rep + "</small></button>";
+          "<small>الأسبوع " + n.week + " · الكل " + n.total + "</small></button>";
       }).join("") + "</div>";
       var un = of("?").length;
       if (un) h += '<button class="acc-un" data-acc="?">رسايل من غير حساب محدد: ' + un + "</button>";
@@ -457,12 +462,12 @@
           (isWa(k) ? '<label>رقم التليفون<input id="acc-num" type="tel" inputmode="tel" autocomplete="off" value="' + esc(account(k).num) + '"></label>' : "") +
           '<button data-acc="save">حفظ</button></div>';
       }
-      h += '<p class="bt-cap">النهارده ' + n2.today + " · الأسبوع " + n2.week + " · الكل " + n2.total + " · ردّوا " + n2.rep + "</p>";
+      h += '<p class="bt-cap">النهارده ' + n2.today + " · الأسبوع " + n2.week + " · الكل " + n2.total + "</p>";
       h += list.slice(0, ACC.n).map(function (x) {
         var l = byId(x.id);
         return '<div class="bt-row"><span><a href="' + esc(l.fb) + '" target="_blank" rel="noopener">' + esc(l.name.slice(0, 34)) + "</a><br><small>" +
           esc(KIND[x.kind] + " · " + new Date(x.ts).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })) + "</small></span>" +
-          (has("r", x.id) ? '<small class="acc-rep">ردّ ✓</small>' : "") + "</div>";
+          "</div>";
       }).join("") || '<p class="bt-cap">لسه ما اتبعتش حاجة من هنا.</p>';
       if (list.length > ACC.n) h += '<button class="acc-un" data-acc="more">المزيد (' + (list.length - ACC.n) + ")</button>";
     }
@@ -483,9 +488,9 @@
   }
   function pick(arr, id) { return arr[id % arr.length]; }
   function bankKey(l, step) {
-    if (step === 1) return l.cat === "repair" ? "m1_repair" : "m1";
+    if (step === 1) return l.cat === "repair" ? "m1_repair" : l.cat === "reels" ? "m1_reels" : "m1";
     if (step === 3) return "follow";
-    return l.cat === "repair" ? "m2_repair" : l.cat === "cafe" ? "m2_cafe" : "m2_site";
+    return l.cat === "reels" ? "m2_reels" : l.cat === "repair" ? "m2_repair" : l.cat === "cafe" ? "m2_cafe" : "m2_site";
   }
   function variantOf(l) { var k = bankKey(l, 1); return k + ":" + (l.id % window.MSGS[k].length); }
   function msgFor(l, step) {
@@ -513,45 +518,61 @@
     lsSet("bt_q", q); return q;
   }
   function byId(id) { for (var i = 0; i < LEADS.length; i++) if (LEADS[i].id === id) return LEADS[i]; }
-  function renderBatch() {
-    var cur = curSender();
-    var h = '<p class="bt-cap">هبعت من:</p>' + senderGrid('data-bt="snd" data-k') +
-      '<div class="bt-top"><button data-bt="m1" class="' + (BT.mode === 1 ? "on" : "") + '">رسالة 1 (جدد)</button>' +
-      '<button data-bt="m2" class="' + (BT.mode === 2 ? "on" : "") + '">رسالة 2 (ردّوا)</button>' +
-      '<button data-bt="m3" class="' + (BT.mode === 3 ? "on" : "") + '">متابعة (' + dueFollow().length + ")</button></div>";
-    if (BT.mode === 1) {
-      var q = lsGet("bt_q", null) || newBatch(), spec = batchSpec();
-      h += '<p class="bt-cap">الدفعة من: <b>' + esc(specLabel(spec)) + '</b></p><div class="fchips">' +
-        [{ k: "all", name: "كل حاجة" }].concat(SECTIONS).filter(function (s) { return pool(s.k).length; }).map(function (s) {
-          return '<button class="' + (spec.sec === s.k ? "on" : "") + '" data-bt="scope" data-k="' + s.k + '">' + esc(s.name) + "</button>";
-        }).join("") + "</div>";
-      q = q.filter(function (id) { return !isSent(id); });
-      lsSet("bt_q", q);
-      if (!q.length) h += '<div class="bt-card"><p>' + (batchRows(spec.sec, spec.cat, spec.f).length ? "الدفعة خلصت 🎉" : "مفيش حد لسه ما اتبعتلوش في الاختيار ده.") + "</p>" +
-        '<div class="bt-acts"><button data-bt="newb">ابدأ دفعة 50 جديدة</button></div></div>';
-      else {
-        var l = byId(q[0]), blocked = isWa(cur) && !l.phone;
-        h += '<p class="bt-cap">باقي في الدفعة: ' + q.length + "</p>" +
-          '<div class="bt-card" data-c="' + l.cat + '" data-id="' + l.id + '"><h3>' + esc(l.name) + "</h3><small>" + esc([t("cat_" + l.cat), shownCity(l), folText(l), l.score ? t("score_" + l.score) : ""].filter(Boolean).join(" · ")) + "</small>" +
-          '<textarea id="bt-msg">' + esc(msgFor(l, 1)) + "</textarea>" + sendButtons(l, cur) +
-          '<div class="bt-acts" style="margin-top:8px"><button class="ok" data-bt="sent"' + (blocked ? " disabled" : "") + ">اتبعتت من " + esc(account(cur).name) + ' ✓</button><button class="sec" data-bt="skip">تخطي</button></div></div>';
-      }
-    } else if (BT.mode === 2) {
-      var ready = LEADS.filter(function (l) { return has("r", l.id) && !has("m", l.id); });
-      h += "<h2>ردّوا عليك — رسالة 2 (" + ready.length + ")</h2>";
-      if (!ready.length) h += '<p class="bt-cap">لسه حد ما سجلتلوش رد.</p>';
-      ready.forEach(function (l) { h += stepCard(l, 2); });
-      h += "<h2>مستنيين رد</h2>" + '<input id="bt-find" placeholder="دوّر باسم المحل اللي رد" value="' + esc(BT.find) + '"><div id="bt-wait">' + waitRows() + "</div>";
-    } else {
-      var due = dueFollow();
-      h += "<h2>محتاجين متابعة (" + due.length + ")</h2>" +
-        '<p class="bt-cap">عدّى ' + FOLLOW_DAYS + " أيام ومردّوش. متابعة واحدة بس لكل محل.</p>";
-      due.slice(0, 20).forEach(function (l) { h += stepCard(l, 3); });
-      if (!due.length) h += '<p class="bt-cap">مفيش حد محتاج متابعة النهارده.</p>';
+  // a send is logged when you come back to the app after opening the page / WhatsApp
+  var PEND = lsGet("bt_pend", null), LAST = null;
+  function setPend(p) { PEND = p; lsSet("bt_pend", p); }
+  function logFirst(id, k, variant, name, ts) {
+    S.s[id] = [1, ts, k, variant, name]; persist(); Sync.touch(); renderBar();
+    LAST = { id: id, k: k }; BT.just = k; setPend(null);
+  }
+  function autoLog() {
+    var p = PEND;
+    if (!p || !p.left || Date.now() - p.left < 3000 || !byId(p.id)) return;
+    if (isSent(p.id)) return setPend(null);
+    logFirst(p.id, p.k, p.v, p.who, p.left);
+    if (!$("v-batch").hidden) renderBatch();
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!LEADS.length || !PEND) return;
+    if (document.hidden) { PEND.left = Date.now(); setPend(PEND); } else autoLog();
+  });
+
+  function nextLead(cur) { // first queued lead this sender can reach; refills the queue by itself
+    function find(q) {
+      for (var i = 0; i < q.length; i++) { var l = byId(q[i]); if (l && !isSent(l.id) && (!isWa(cur) || l.phone)) return l; }
     }
-    $("bt").innerHTML = h;
+    var q = (lsGet("bt_q", null) || newBatch()).filter(function (id) { return byId(id) && !isSent(id); });
+    lsSet("bt_q", q);
+    return find(q) || find(newBatch());
+  }
+  function senderChip(cur) {
+    var a = account(cur);
+    return '<button class="who ' + (isWa(cur) ? "wa" : "fb") + '" data-bt="pick"><i>' + (isWa(cur) ? "☎" : "f") + "</i><b>" + esc(a.name) + "</b><span>" + sentToday(cur) + " النهارده · غيّر ▾</span></button>";
+  }
+  function openPicker(title, body) {
+    $("sheet").innerHTML = '<div class="sheet-box"><h3>' + title + "</h3>" + body + '<button class="sheet-x" data-sheet="x">إلغاء</button></div>';
+    $("sheet").hidden = false;
+  }
+  function sendScreen(cur) {
+    var n = todayCounts(), total = 0, spec = batchSpec(), l = nextLead(cur), h = senderChip(cur);
+    for (var k in n) total += n[k];
+    h += '<div class="sline"><span>النهارده: <b>' + total + '</b></span><button data-bt="scopes">من: ' + esc(specLabel(spec)) + " ▾</button></div>";
+    if (LAST && isSent(LAST.id)) {
+      var d = byId(LAST.id);
+      h += '<div class="undo"><span>✓ ' + esc(d.name.slice(0, 26)) + ' <a href="' + esc(d.fb) + '" target="_blank" rel="noopener">صفحته</a></span><button data-bt="undo">ما اتبعتتش</button></div>';
+    }
+    if (!l) return h + '<div class="empty">مفيش حد تاني في الاختيار ده. غيّر «من» فوق.</div>';
+    var pending = PEND && PEND.id === l.id;
+    return h + '<div class="bt-card" data-c="' + l.cat + '" data-id="' + l.id + '"><h3>' + esc(l.name) + "</h3><small>" + esc([t("cat_" + l.cat), shownCity(l), folText(l), l.score ? t("score_" + l.score) : ""].filter(Boolean).join(" · ")) + "</small>" +
+      (l.vid ? '<p class="x why">' + esc(l.why || "") + "</p>" + vidLink(l) : "") + '<textarea id="bt-msg">' + esc(msgFor(l, 1)) + "</textarea>" +
+      (pending ? '<p class="bt-wait">ابعت وارجع، وهتتسجّل لوحدها.</p>' : "") + sendButtons(l, cur) +
+      '<div class="bt-acts two"><button class="sec" data-bt="skip">' + (pending ? "ما اتبعتتش، هات غيره" : "تخطي") + '</button><button class="ok" data-bt="sent">اتبعتت ✓</button></div></div>';
+  }
+
+  function renderBatch() {
+    $("bt").innerHTML = sendScreen(curSender());
     if (BT.just) { // just logged a send
-      var sq = $("bt").querySelector('.snd [data-k="' + BT.just + '"]'), card = $("bt").querySelector(".bt-card");
+      var sq = $("bt").querySelector(".who"), card = $("bt").querySelector(".bt-card");
       if (sq) sq.classList.add("bump");
       if (card) card.classList.add("next");
       BT.just = "";
@@ -601,14 +622,7 @@
         return '<div class="bt-row"><span>' + esc(label(k)) + (n < 20 ? " <small>(عينة صغيرة)</small>" : "") + "</span><b>" + Math.round(y / n * 100) + "% <small>" + y + "/" + n + "</small></b></div>";
       }).join("");
     }
-    var total = sent.filter(function (l) { return has("r", l.id); }).length;
-    $("rates").innerHTML = "<h2>إيه اللي بيجيب رد</h2><p class=\"bt-cap\">ردّ " + total + " من " + sent.length + ". النسب دقيقة بس لو بتسجّل كل رد.</p>" +
-      table("حسب النوع", function (l) { return l.cat; }, function (k) { return t("cat_" + k); }) +
-      table("حسب الحساب", function (l) { return accKey(S.s[l.id][2]); }, accName) +
-      table("حسب الرسالة الأولى", function (l) { return S.s[l.id][3] || ""; }, function (k) {
-        var p = k.split(":"), m = (window.MSGS[p[0]] || [])[+p[1]] || k;
-        return (p[0] === "m1_repair" ? "صيانة: " : "") + m.replace(/\s+/g, " ").slice(0, 40) + "…";
-      });
+    $("rates").innerHTML = ""; // reply tracking removed (C13)
   }
   function copyText(s) {
     try { if (navigator.clipboard) { navigator.clipboard.writeText(s); return; } } catch (e) {}
@@ -621,20 +635,41 @@
     var ta = box && box.querySelector("textarea"), txt = ta ? ta.value : "";
     if (a === "m1" || a === "m2") { BT.mode = a === "m1" ? 1 : 2; return renderBatch(); }
     if (a === "newb") { newBatch(); return renderBatch(); }
-    if (a === "scope") { newBatch({ sec: el.dataset.k, cat: "all", f: blankF() }); return renderBatch(); }
-    if (a === "snd") { lsSet("snd_cur", el.dataset.k); return renderBatch(); }
-    if (a === "fb") { copyText(txt); window.open(l.fb, "_blank", "noopener"); el.textContent = "اتنسخت ✓ الزق في الماسنجر"; return; }
-    if (a === "wa") { window.open("https://wa.me/" + waNumber(l.phone) + "?text=" + encodeURIComponent(txt), "_blank", "noopener"); return; }
+    if (a === "scope") { newBatch({ sec: el.dataset.k, cat: "all", f: blankF() }); setPend(null); $("sheet").hidden = true; return renderBatch(); }
+    if (a === "snd") { lsSet("snd_cur", el.dataset.k); $("sheet").hidden = true; return renderBatch(); }
+    if (a === "pick") return openPicker("هتبعت من أنهي؟", senderGrid('data-bt="snd" data-k'));
+    if (a === "scopes") return openPicker("هتبعت لمين؟", '<div class="fchips">' + [{ k: "all", name: "كل حاجة" }].concat(SECTIONS).filter(function (s) { return pool(s.k).length; }).map(function (s) {
+      return '<button data-bt="scope" data-k="' + s.k + '">' + esc(s.name) + "</button>";
+    }).join("") + '</div><p class="bt-cap">لفلترة أدق (بلد، متابعين، تقييم): المزيد ← الأقسام.</p>');
+    if (a === "undo") {
+      S.s[LAST.id] = [0, Date.now(), ""]; persist(); Sync.touch(); renderBar();
+      lsSet("bt_q", [LAST.id].concat(lsGet("bt_q", []).filter(function (x) { return x !== LAST.id; })));
+      LAST = null; return renderBatch();
+    }
+    if (a === "fb" || a === "wa") {
+      var first = BT.mode === 1, k = curSender();
+      if (first) {
+        if (!okToSend(l, k, true)) return;
+        setPend({ id: id, k: k, v: variantOf(l), who: getWho(), left: 0 });
+      }
+      if (a === "fb") { copyText(txt); window.open(l.fb, "_blank", "noopener"); }
+      else window.open("https://wa.me/" + waNumber(l.phone) + "?text=" + encodeURIComponent(txt), "_blank", "noopener");
+      if (first) renderBatch(); else if (a === "fb") el.textContent = "اتنسخت ✓ الزقها";
+      return;
+    }
     if (a === "sent" || a === "sent2" || a === "sentf") {
       var cur = curSender();
       if (!okToSend(l, cur, a === "sent")) return;
-      if (a === "sent") S.s[id] = [1, Date.now(), cur, variantOf(l), getWho()];
-      else S[a === "sent2" ? "m" : "f"][id] = [1, Date.now(), cur, getWho()];
-      persist(); Sync.touch(); renderBar();
-      BT.just = cur; toast("اتسجّلت من " + account(cur).name + " ✓");
+      if (a === "sent") logFirst(id, cur, variantOf(l), getWho(), Date.now());
+      else { S[a === "sent2" ? "m" : "f"][id] = [1, Date.now(), cur, getWho()]; persist(); Sync.touch(); renderBar(); BT.just = cur; }
+      toast("اتسجّلت من " + account(cur).name + " ✓");
       return renderBatch();
     }
-    if (a === "skip") { var q = lsGet("bt_q", []); q.push(q.shift()); lsSet("bt_q", q); return renderBatch(); }
+    if (a === "skip") {
+      setPend(null);
+      var q = lsGet("bt_q", []).filter(function (x) { return x !== id; }); q.push(id);
+      lsSet("bt_q", q); return renderBatch();
+    }
     if (a === "replied") { flag("r", id); return renderBatch(); }
   }
   document.addEventListener("input", function (e) {
@@ -764,6 +799,7 @@
       document.body.classList.remove("locked");
       $("report-box").hidden = !META.report_phone;
       renderAll();
+      show("batch"); autoLog(); // the phone may have reloaded the app while you were sending
       setStatus(Sync.hasToken() ? "wait" : "off");
       Sync.start();
       return true;
