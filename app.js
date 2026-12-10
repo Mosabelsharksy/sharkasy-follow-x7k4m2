@@ -379,6 +379,9 @@
   }
   function accName(v) { var k = accKey(v); return k ? account(k).name : (v || ""); }
   function curSender() { return accKey(lsGet("snd_cur", "fb1")) || "fb1"; }
+  // ?acc=1..5 (desktop shortcut per Chrome profile) picks that Facebook sender on open
+  var qAcc = /[?&]acc=([1-5])(&|$)/.exec(location.search);
+  if (qAcc) lsSet("snd_cur", "fb" + qAcc[1]);
   function allSends() {
     var out = [];
     [["s", 1], ["m", 2], ["f", 3]].forEach(function (p) {
