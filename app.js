@@ -400,8 +400,7 @@
     if (!isWa(k)) h = '<div class="bt-acts"><button data-bt="fb">' + (l.fb.indexOf("/search/") > -1 ? "انسخ وافتح (بحث فيس)" : "انسخ وافتح") + "</button></div>";
     else if (l.phone) h = '<div class="bt-acts"><button data-bt="wa">واتساب</button></div>';
     else h = '<p class="bt-warn">المحل ده مالوش رقم. اختار حساب فيس.</p>';
-    return h + '<a class="pg" href="' + esc(l.fb) + '" target="_blank" rel="noopener">' + (l.fb.indexOf("/search/") > -1 ? "دوّر عليه في الفيس" : "صفحته على الفيس") + "</a>" +
-      (l.fb.indexOf("/search/") > -1 ? "" : '<a class="pg" href="https://www.facebook.com/search/top?q=' + encodeURIComponent(l.name) + '" target="_blank" rel="noopener">الصفحة مش بتفتح؟ دوّر باسمه</a>');
+    return h + '<a class="pg" href="' + esc(l.fb) + '" target="_blank" rel="noopener">' + (l.fb.indexOf("/search/") > -1 ? "دوّر عليه في الفيس" : "صفحته على الفيس") + "</a>";
   }
   function okToSend(l, k, first) {
     if (isWa(k) && !l.phone) { window.alert("المحل ده مالوش رقم. اختار حساب فيس."); return false; }
