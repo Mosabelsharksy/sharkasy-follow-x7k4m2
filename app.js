@@ -13,15 +13,7 @@
   function isSent(id) { var r = S.s[id]; return !!(r && r[0] === 1); }
   function sentAt(id) { return isSent(id) ? S.s[id][1] : 0; }
   function noteOf(id) { var r = S.n[id]; return r ? r[0] : ""; }
-  function getWho() {
-    var w = null;
-    try { w = localStorage.getItem("who"); } catch (e) {}
-    if (w === null) {
-      w = (window.prompt(t("who_ask")) || "").trim();
-      try { localStorage.setItem("who", w); } catch (e) {}
-    }
-    return w;
-  }
+  function getWho() { try { return localStorage.getItem("who") || ""; } catch (e) { return ""; } }
 
   // leads arrive encrypted (data.enc.js) and are filled in by unlock()
   var CATS = ["cafe", "repair", "gifts", "showroom", "realestate", "travel", "gym", "other", "reels", "teacher"], LEADS = [], CAT_LIST = [], META = {};
@@ -408,7 +400,8 @@
     if (!isWa(k)) h = '<div class="bt-acts"><button data-bt="fb">' + (l.fb.indexOf("/search/") > -1 ? "انسخ وافتح (بحث فيس)" : "انسخ وافتح") + "</button></div>";
     else if (l.phone) h = '<div class="bt-acts"><button data-bt="wa">واتساب</button></div>';
     else h = '<p class="bt-warn">المحل ده مالوش رقم. اختار حساب فيس.</p>';
-    return h + '<a class="pg" href="' + esc(l.fb) + '" target="_blank" rel="noopener">' + (l.fb.indexOf("/search/") > -1 ? "دوّر عليه في الفيس" : "صفحته على الفيس") + "</a>";
+    return h + '<a class="pg" href="' + esc(l.fb) + '" target="_blank" rel="noopener">' + (l.fb.indexOf("/search/") > -1 ? "دوّر عليه في الفيس" : "صفحته على الفيس") + "</a>" +
+      (l.fb.indexOf("/search/") > -1 ? "" : '<a class="pg" href="https://www.facebook.com/search/top?q=' + encodeURIComponent(l.name) + '" target="_blank" rel="noopener">الصفحة مش بتفتح؟ دوّر باسمه</a>');
   }
   function okToSend(l, k, first) {
     if (isWa(k) && !l.phone) { window.alert("المحل ده مالوش رقم. اختار حساب فيس."); return false; }
@@ -573,7 +566,7 @@
   }
 
   function renderBatch() {
-    $("bt").innerHTML = sendScreen(curSender());
+    $("bt").innerHTML = (getWho() ? "" : '<input id="who-in" autocomplete="off" placeholder="' + esc(t("who_ask")) + '">') + sendScreen(curSender());
     if (BT.just) { // just logged a send
       var sq = $("bt").querySelector(".who"), card = $("bt").querySelector(".bt-card");
       if (sq) sq.classList.add("bump");
@@ -677,6 +670,7 @@
   }
   document.addEventListener("input", function (e) {
     var el = e.target;
+    if (el.id === "who-in") { try { localStorage.setItem("who", el.value.trim()); } catch (x) {} return; }
     if (el.id === "bt-find") { BT.find = el.value; $("bt-wait").innerHTML = waitRows(); return; }
     if (el.tagName === "TEXTAREA" && el.closest("#bt")) {
       var box = el.closest("[data-id]"); BT.edits[box.dataset.id + ":" + (box.dataset.step || 1)] = el.value;

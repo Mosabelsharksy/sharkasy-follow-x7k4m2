@@ -285,3 +285,4 @@ nav svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:2;stro
   .sq span{font-size:15px;max-width:calc(100% - 28px)}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#who-in{width:100%;box-sizing:border-box;margin:0 0 10px;padding:12px;border-radius:12px;border:2px solid var(--fb);font:inherit}
